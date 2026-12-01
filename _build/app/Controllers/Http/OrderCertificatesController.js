@@ -862,38 +862,6 @@ class OrderCertificatesController {
             .preload('document', (q) => {
             q.select(['id', 'order_certificate_id', 'typebooks_id', 'bookrecords_id', 'companies_id']);
         })
-            .preload('receipt', (q) => {
-            q.where((receipt) => receipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')).orderBy('id', 'desc');
-            q.select([
-                'id',
-                'order_certificate_id',
-                'date_prevision',
-                'time_prevision',
-                'date_protocol',
-                'date_stamp',
-                'service_id',
-                'user_id',
-                'tributation_id',
-                'free',
-                'stamps',
-                'date_marriage',
-                'security_sheet',
-                'habilitation_proccess',
-                'status',
-            ]);
-            q.preload('tributation', (q) => {
-                q.select(['id', 'description']);
-            });
-            q.preload('service', (q) => {
-                q.select(['id', 'description']);
-            });
-            q.preload('items', (q) => {
-                q.select(['emolument_id', 'qtde']);
-                q.preload('emolument', (q) => {
-                    q.select(['code', 'arquivamento']);
-                });
-            });
-        })
             .where('companies_id', authenticate.companies_id)
             .where('order_certificates.inactive', inactive);
         if (withAverbations) {
@@ -1188,6 +1156,7 @@ class OrderCertificatesController {
         }
         if (emolumentCode) {
             query.whereHas('receipt', (r) => {
+                r.where((activeReceipt) => activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO'));
                 r.whereHas('items', (it) => {
                     it.whereHas('emolument', (e) => {
                         e.where('code', emolumentCode);
@@ -1308,24 +1277,45 @@ class OrderCertificatesController {
             .orderBy('id', 'desc')
             .paginate(page, perPage);
         const orders = paginated.all();
-        const marriageOrderIds = orders
-            .filter((order) => Number(order.bookId) === 2)
-            .map((order) => Number(order.id));
-        const receiptNumbersByOrder = new Map();
-        if (marriageOrderIds.length) {
-            const marriageReceipts = await Database_1.default.from('receipts')
-                .where('companies_id', authenticate.companies_id)
-                .whereIn('order_certificate_id', marriageOrderIds)
+        const orderIds = orders.map((order) => Number(order.id));
+        const receiptsByOrder = new Map();
+        const receipts = orderIds.length
+            ? await Receipt_1.default.query()
+                .where('companiesId', authenticate.companies_id)
+                .whereIn('orderCertificateId', orderIds)
                 .where((receipt) => receipt.whereNull('status').orWhereNot('status', 'EXCLUIDO'))
-                .select('order_certificate_id', 'id')
-                .orderBy('id', 'asc');
-            marriageReceipts.forEach((receipt) => {
-                const orderId = Number(receipt.order_certificate_id);
-                const numbers = receiptNumbersByOrder.get(orderId) ?? [];
-                numbers.push(Number(receipt.id));
-                receiptNumbersByOrder.set(orderId, numbers);
-            });
-        }
+                .select([
+                'id',
+                'order_certificate_id',
+                'date_prevision',
+                'time_prevision',
+                'date_protocol',
+                'date_stamp',
+                'service_id',
+                'user_id',
+                'tributation_id',
+                'free',
+                'stamps',
+                'date_marriage',
+                'security_sheet',
+                'habilitation_proccess',
+                'status',
+            ])
+                .preload('tributation', (q) => q.select(['id', 'description']))
+                .preload('service', (q) => q.select(['id', 'description']))
+                .preload('items', (itemsQuery) => {
+                itemsQuery
+                    .select(['receipt_id', 'emolument_id', 'qtde'])
+                    .preload('emolument', (q) => q.select(['code', 'arquivamento']));
+            })
+                .orderBy('id', 'asc')
+            : [];
+        receipts.forEach((receipt) => {
+            const orderId = Number(receipt.orderCertificateId);
+            const orderReceipts = receiptsByOrder.get(orderId) ?? [];
+            orderReceipts.push(receipt);
+            receiptsByOrder.set(orderId, orderReceipts);
+        });
         const marriedCertificateIds = orders
             .filter((order) => Number(order.bookId) === 2 && order.certificateId)
             .map((order) => order.certificateId);
@@ -1344,9 +1334,7 @@ class OrderCertificatesController {
         const communicationCertificateIds = orders
             .filter((order) => Number(order.bookId) === 25 && order.certificateId)
             .map((order) => order.certificateId);
-        const receiptIds = orders
-            .map((order) => order.receipt?.id)
-            .filter((id) => !!id);
+        const receiptIds = receipts.map((receipt) => Number(receipt.id));
         const marriedImageCounts = new Map();
         const bornImageCounts = new Map();
         const deathImageCounts = new Map();
@@ -1523,9 +1511,25 @@ class OrderCertificatesController {
         const result = orders.map((order) => {
             const json = order.toJSON();
             const bookId = Number(order.bookId);
-            json.receiptNumbers = bookId === 2
-                ? receiptNumbersByOrder.get(Number(order.id)) ?? []
-                : json.receipt?.id ? [Number(json.receipt.id)] : [];
+            const orderReceipts = receiptsByOrder.get(Number(order.id)) ?? [];
+            json.receipts = orderReceipts.map((receipt) => {
+                const receiptJson = receipt.toJSON();
+                const codeList = (receiptJson.items || [])
+                    .map((item) => item.emolument?.code)
+                    .filter((code) => !!code)
+                    .join(',');
+                const arquivamentoQuantity = (receiptJson.items || [])
+                    .filter((item) => item.emolument?.arquivamento)
+                    .reduce((total, item) => total + Number(item.qtde || 0), 0);
+                receiptJson.emolumentCode = codeList;
+                receiptJson.arquivamentoQuantity = arquivamentoQuantity;
+                receiptJson.latestEmployeeVerificationReceipt =
+                    latestEmployeeVerificationByReceipt.get(Number(receipt.id)) ?? null;
+                delete receiptJson.items;
+                return receiptJson;
+            });
+            json.receipt = json.receipts[json.receipts.length - 1] ?? null;
+            json.receiptNumbers = json.receipts.map((receipt) => Number(receipt.id));
             if (bookId !== 24)
                 delete json.mandateCertificate;
             else
@@ -1558,18 +1562,6 @@ class OrderCertificatesController {
                 ? latestEmployeeVerificationByReceipt.get(Number(json.receipt.id))
                 : null;
             const latestEmployeeVerification = this.getLatestEmployeeVerification(certificateVerification ?? null, receiptVerification ?? null);
-            if (json.receipt) {
-                const codeList = (json.receipt.items || [])
-                    .map((item) => item.emolument?.code)
-                    .filter((code) => !!code)
-                    .join(',');
-                const arquivamentoQuantity = (json.receipt.items || [])
-                    .filter((item) => item.emolument?.arquivamento)
-                    .reduce((total, item) => total + Number(item.qtde || 0), 0);
-                json.receipt.emolumentCode = codeList;
-                json.receipt.arquivamentoQuantity = arquivamentoQuantity;
-                delete json.receipt.items;
-            }
             json.imageCertificatesCount = imageCertificatesCount;
             json.latestEmployeeVerification = latestEmployeeVerification ?? null;
             json.latestEmployeeVerificationCertificate = certificateVerification ?? null;

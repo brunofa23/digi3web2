@@ -18,6 +18,12 @@ class SpedyServiceInvoiceValidator {
             taxationType: Validator_1.schema.string.nullableAndOptional({ trim: true }),
             taxLocation: Validator_1.schema.string.nullableAndOptional({ trim: true }),
             issRate: Validator_1.schema.number.nullableAndOptional(),
+            ibsCbs: Validator_1.schema.object.optional().members({
+                cst: Validator_1.schema.number(),
+                classification: Validator_1.schema.number(),
+                operationIndicatorCode: Validator_1.schema.string({ trim: true }),
+                isPersonalUse: Validator_1.schema.boolean(),
+            }),
             receiver: Validator_1.schema.object.optional().members({
                 name: Validator_1.schema.string.nullableAndOptional({ trim: true }),
                 federalTaxNumber: Validator_1.schema.string.nullableAndOptional({ trim: true }),

@@ -14,6 +14,12 @@ class SpedyServiceInvoiceDefaultsValidator {
             taxationType: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(60)]),
             taxLocation: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(60)]),
             issRate: Validator_1.schema.number.nullableAndOptional(),
+            ibsCbs: Validator_1.schema.object.optional().members({
+                cst: Validator_1.schema.number.nullableAndOptional(),
+                classification: Validator_1.schema.number.nullableAndOptional(),
+                operationIndicatorCode: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(20)]),
+                isPersonalUse: Validator_1.schema.boolean.nullableAndOptional(),
+            }),
         });
         this.messages = {
             required: 'O campo {{ field }} é obrigatório',
