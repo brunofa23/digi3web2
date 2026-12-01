@@ -18,6 +18,12 @@ export default class SpedyServiceInvoiceValidator {
     taxationType: schema.string.nullableAndOptional({ trim: true }),
     taxLocation: schema.string.nullableAndOptional({ trim: true }),
     issRate: schema.number.nullableAndOptional(),
+    ibsCbs: schema.object.optional().members({
+      cst: schema.number(),
+      classification: schema.number(),
+      operationIndicatorCode: schema.string({ trim: true }),
+      isPersonalUse: schema.boolean(),
+    }),
     receiver: schema.object.optional().members({
       name: schema.string.nullableAndOptional({ trim: true }),
       federalTaxNumber: schema.string.nullableAndOptional({ trim: true }),

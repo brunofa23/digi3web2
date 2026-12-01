@@ -197,6 +197,7 @@ export default class ServiceInvoicesController {
       nbsCode: payload.nbsCode || null,
       taxationType: payload.taxationType || 'taxationInMunicipality',
       taxLocation: payload.taxLocation || 'companyMunicipality',
+      ...(payload.ibsCbs ? { ibsCbs: payload.ibsCbs } : {}),
       receiver: this.sanitizeReceiver(payload.receiver),
       location: payload.location || null,
       total,
