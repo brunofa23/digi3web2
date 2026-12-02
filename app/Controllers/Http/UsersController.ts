@@ -103,12 +103,17 @@ export default class UsersController {
     const body = await request.validate(UserValidator)
     body.permission_level=1
 
+    const selectedGroup = await Usergroup.find(body.usergroup_id)
+    if (!selectedGroup || (selectedGroup.companies_id && Number(selectedGroup.companies_id) !== Number(body.companies_id)))
+      throw new BadRequest('Grupo não disponível para esta empresa', 402, 'user_error_201')
+
     // Apenas superusuário pode criar outro usuário com privilégio de superusuário.
     if (!authenticate.superuser) {
       const usergroup = await Usergroup.query()
         .where('id', body.usergroup_id)
         .where('inactive', false)
         .where('available_for_user_creation', true)
+        .where(query => query.whereNull('companies_id').orWhere('companies_id', authenticate.companies_id))
         .first()
 
       if (!usergroup)
@@ -151,6 +156,10 @@ export default class UsersController {
     body.id = userId
     const user = await User.findOrFail(userId)
 
+    const selectedGroup = await Usergroup.find(body.usergroup_id)
+    if (!selectedGroup || (selectedGroup.companies_id && Number(selectedGroup.companies_id) !== Number(body.companies_id)))
+      throw new BadRequest('Grupo não disponível para esta empresa', 402, 'user_error_201')
+
     if (!authenticate.superuser) {
       if (user.companies_id !== authenticate.companies_id) {
         return response.forbidden({ message: 'Acesso permitido apenas para usuários da própria empresa' })
@@ -159,6 +168,7 @@ export default class UsersController {
         .where('id', body.usergroup_id)
         .where('inactive', false)
         .where('available_for_user_creation', true)
+        .where(query => query.whereNull('companies_id').orWhere('companies_id', authenticate.companies_id))
         .first()
 
       if (!usergroup)
