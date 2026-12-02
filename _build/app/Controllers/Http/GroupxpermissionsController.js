@@ -33,14 +33,20 @@ class GroupxpermissionsController {
             });
             const { permissions } = await request.validate({ schema: updateSchema });
             const result = await Database_1.default.transaction(async (trx) => {
+                const usergroup = await trx.from('usergroups').where('id', params.id).first();
+                if (!usergroup)
+                    throw new Error('Grupo não encontrado');
                 const companies = await trx.from('companies').select('id');
+                const targetCompanies = usergroup.companies_id
+                    ? companies.filter(company => Number(company.id) === Number(usergroup.companies_id))
+                    : companies;
                 await trx
                     .from('groupxpermissions')
                     .where('usergroup_id', params.id)
                     .delete();
                 if (permissions.length === 0)
                     return [];
-                const permissionRows = companies.flatMap((company) => permissions.map((permissiongroup_id) => ({
+                const permissionRows = targetCompanies.flatMap((company) => permissions.map((permissiongroup_id) => ({
                     usergroup_id: params.id,
                     permissiongroup_id,
                     companies_id: company.id,

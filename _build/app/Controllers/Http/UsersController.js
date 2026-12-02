@@ -86,11 +86,15 @@ class UsersController {
         }
         const body = await request.validate(UserValidator_1.default);
         body.permission_level = 1;
+        const selectedGroup = await Usergroup_1.default.find(body.usergroup_id);
+        if (!selectedGroup || (selectedGroup.companies_id && Number(selectedGroup.companies_id) !== Number(body.companies_id)))
+            throw new BadRequestException_1.default('Grupo não disponível para esta empresa', 402, 'user_error_201');
         if (!authenticate.superuser) {
             const usergroup = await Usergroup_1.default.query()
                 .where('id', body.usergroup_id)
                 .where('inactive', false)
                 .where('available_for_user_creation', true)
+                .where(query => query.whereNull('companies_id').orWhere('companies_id', authenticate.companies_id))
                 .first();
             if (!usergroup)
                 throw new BadRequestException_1.default('Grupo não permitido para cadastro de usuários', 402, 'user_error_201');
@@ -126,6 +130,9 @@ class UsersController {
         const userId = Number(request.param('id'));
         body.id = userId;
         const user = await User_1.default.findOrFail(userId);
+        const selectedGroup = await Usergroup_1.default.find(body.usergroup_id);
+        if (!selectedGroup || (selectedGroup.companies_id && Number(selectedGroup.companies_id) !== Number(body.companies_id)))
+            throw new BadRequestException_1.default('Grupo não disponível para esta empresa', 402, 'user_error_201');
         if (!authenticate.superuser) {
             if (user.companies_id !== authenticate.companies_id) {
                 return response.forbidden({ message: 'Acesso permitido apenas para usuários da própria empresa' });
@@ -134,6 +141,7 @@ class UsersController {
                 .where('id', body.usergroup_id)
                 .where('inactive', false)
                 .where('available_for_user_creation', true)
+                .where(query => query.whereNull('companies_id').orWhere('companies_id', authenticate.companies_id))
                 .first();
             if (!usergroup)
                 throw new BadRequestException_1.default('Grupo não permitido para cadastro de usuários', 402, 'user_error_201');

@@ -20,10 +20,28 @@ class UsergroupsController {
         if (!canManageUsers) {
             throw new BadRequestException_1.default('Acesso permitido somente para usuários com permissão de cadastro de usuários', 403, 'user_permission_forbidden');
         }
-        const { permissiongroup_id } = request.only(['permissiongroup_id']);
+        const { permissiongroup_id, companies_id, exact_scope } = request.only(['permissiongroup_id', 'companies_id', 'exact_scope']);
         const permissiongroupId = Number(permissiongroup_id);
+        const companyId = Number(companies_id);
+        const exactScope = exact_scope === '1';
         try {
             const data = await Usergroup_1.default.query()
+                .if(!(authenticate.superuser && Number(authenticate.companies_id) === 1), query => {
+                query.where(subQuery => {
+                    subQuery.whereNull('companies_id').orWhere('companies_id', authenticate.companies_id);
+                });
+            })
+                .if(authenticate.superuser && Number(authenticate.companies_id) === 1 && Number.isInteger(companyId) && companyId > 0, query => {
+                query.where(subQuery => {
+                    if (exactScope)
+                        subQuery.where('companies_id', companyId);
+                    else
+                        subQuery.whereNull('companies_id').orWhere('companies_id', companyId);
+                });
+            })
+                .if(authenticate.superuser && Number(authenticate.companies_id) === 1 && exactScope && companies_id === 'generic', query => {
+                query.whereNull('companies_id');
+            })
                 .if(!authenticate.superuser, query => {
                 query.where('inactive', false)
                     .where('available_for_user_creation', true);
@@ -46,6 +64,7 @@ class UsergroupsController {
         const body = await request.validate({
             schema: Validator_1.schema.create({
                 name: Validator_1.schema.string({ trim: true }, [Validator_1.rules.maxLength(60)]),
+                companies_id: Validator_1.schema.number.nullableAndOptional([Validator_1.rules.exists({ table: 'companies', column: 'id' })]),
                 inactive: Validator_1.schema.boolean.optional(),
                 available_for_user_creation: Validator_1.schema.boolean.optional(),
             }),
@@ -64,12 +83,17 @@ class UsergroupsController {
         const body = await request.validate({
             schema: Validator_1.schema.create({
                 name: Validator_1.schema.string({ trim: true }, [Validator_1.rules.maxLength(60)]),
+                companies_id: Validator_1.schema.number.nullableAndOptional([Validator_1.rules.exists({ table: 'companies', column: 'id' })]),
                 inactive: Validator_1.schema.boolean.optional(),
                 available_for_user_creation: Validator_1.schema.boolean.optional(),
             }),
         });
+        const usergroup = await Usergroup_1.default.findOrFail(params.id);
+        if (Object.prototype.hasOwnProperty.call(body, 'companies_id') &&
+            Number(body.companies_id || 0) !== Number(usergroup.companies_id || 0)) {
+            throw new BadRequestException_1.default('A empresa do grupo não pode ser alterada após a criação', 403, 'usergroup_company_scope_immutable');
+        }
         try {
-            const usergroup = await Usergroup_1.default.findOrFail(params.id);
             const data = await usergroup.merge(body).save();
             return response.status(201).send(data);
         }
