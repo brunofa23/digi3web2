@@ -40,6 +40,10 @@ __decorate([
     __metadata("design:type", Boolean)
 ], Service.prototype, "free", void 0);
 __decorate([
+    (0, Orm_1.column)({ columnName: 'main_emolument_id' }),
+    __metadata("design:type", Object)
+], Service.prototype, "mainEmolumentId", void 0);
+__decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Boolean)
 ], Service.prototype, "inactive", void 0);

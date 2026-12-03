@@ -854,9 +854,9 @@ class OrderCertificatesController {
             query.preload('declarant', (q) => q.select('name', 'cpf'));
         })
             .preload('secondcopyCertificate', (q) => {
-            q.select('*');
+            q.where('companies_id', authenticate.companies_id).select('*');
             q.preload('typebook', (typebookQuery) => {
-                typebookQuery.select('id', 'books_id');
+                typebookQuery.where('companies_id', authenticate.companies_id).select('id', 'name', 'books_id');
                 typebookQuery.preload('book', (bookQuery) => bookQuery.select('id', 'description'));
             });
             q.preload('applicantPerson', (p) => p.select('name', 'cpf'));
@@ -954,11 +954,8 @@ class OrderCertificatesController {
         }
         if (freeReceipt === 'true') {
             query.whereHas('receipt', (r) => {
-                r.where((receiptType) => {
-                    receiptType.where('free', true).orWhereDoesntHave('items', (item) => {
-                        item.where('amount', '>', 0);
-                    });
-                }).where((activeReceipt) => activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO']));
+                r.whereHas('service', (service) => service.where('free', true))
+                    .where((activeReceipt) => activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO']));
             });
         }
         else if (freeReceipt === 'false') {
@@ -1312,7 +1309,7 @@ class OrderCertificatesController {
                 'created_at',
             ])
                 .preload('tributation', (q) => q.select(['id', 'description']))
-                .preload('service', (q) => q.select(['id', 'description']))
+                .preload('service', (q) => q.select(['id', 'description', 'free']))
                 .preload('items', (itemsQuery) => {
                 itemsQuery
                     .select(['receipt_id', 'emolument_id', 'qtde', 'amount'])
@@ -1542,6 +1539,8 @@ class OrderCertificatesController {
             });
             json.receipt = json.receipts[json.receipts.length - 1] ?? null;
             json.receiptNumbers = json.receipts.map((receipt) => Number(receipt.id));
+            if (bookId !== 21)
+                delete json.secondcopyCertificate;
             if (bookId !== 24)
                 delete json.mandateCertificate;
             else

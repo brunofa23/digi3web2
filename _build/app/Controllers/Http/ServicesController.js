@@ -135,7 +135,27 @@ class ServicesController {
             acc[id] = { companies_id: companiesId };
             return acc;
         }, {});
-        await service.related('emoluments').sync(payload);
+        const requestedMainEmolumentId = request.input('mainEmolumentId');
+        const mainEmolumentId = requestedMainEmolumentId === undefined
+            ? (service.mainEmolumentId !== null && validIds.includes(service.mainEmolumentId)
+                ? service.mainEmolumentId
+                : null)
+            : requestedMainEmolumentId;
+        const normalizedMainEmolumentId = mainEmolumentId === null || mainEmolumentId === ''
+            ? null
+            : Number(mainEmolumentId);
+        if (normalizedMainEmolumentId !== null &&
+            (!Number.isSafeInteger(normalizedMainEmolumentId) || !validIds.includes(normalizedMainEmolumentId))) {
+            return response.unprocessableEntity({
+                message: 'O ato principal deve ser um emolumento vinculado ao serviço.',
+            });
+        }
+        await Database_1.default.transaction(async (trx) => {
+            service.useTransaction(trx);
+            await service.related('emoluments').sync(payload);
+            service.mainEmolumentId = normalizedMainEmolumentId;
+            await service.save();
+        });
         return response.ok({ message: 'Emoluments vinculados ao service com sucesso.' });
     }
 }
