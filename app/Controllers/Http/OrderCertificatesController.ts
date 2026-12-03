@@ -1169,14 +1169,14 @@ export default class OrderCertificatesController {
             item.where('amount', '>', 0)
           })
         }).where((activeReceipt) =>
-          activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')
+          activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
         )
       })
     } else if (freeReceipt === 'false') {
       query.whereHas('receipt', (r) => {
         r.where('free', false).whereHas('items', (item) => item.where('amount', '>', 0))
           .where((activeReceipt) =>
-          activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')
+          activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
         )
       })
     }
@@ -1186,14 +1186,14 @@ export default class OrderCertificatesController {
         if (stampStatuses.includes('withoutReceipt')) {
           statuses.orWhereDoesntHave('receipt', (receipt) => {
             receipt.where((activeReceipt) =>
-              activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')
+              activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
             ).where((dates) => dates.whereNotNull('date_protocol').orWhereNotNull('date_stamp'))
           })
         }
         if (stampStatuses.includes('sealed') || stampStatuses.includes('unsealed')) {
           statuses.orWhereHas('receipt', (r) => {
             r.where((activeReceipt) =>
-              activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')
+              activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
             ).where((dates) => {
               if (stampStatuses.includes('sealed')) dates.orWhereNotNull('date_stamp')
               if (stampStatuses.includes('unsealed'))
@@ -1376,7 +1376,7 @@ export default class OrderCertificatesController {
     if (hasEmployeeVerificationReceiptItem) {
       query.whereHas('receipt', (r) => {
         r.where((activeReceipt) =>
-          activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')
+          activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
         )
         r.whereNotExists((latestReceipt) => {
           latestReceipt
@@ -1385,7 +1385,7 @@ export default class OrderCertificatesController {
             .whereColumn('later_receipts.companies_id', 'receipts.companies_id')
             .whereColumn('later_receipts.id', '>', 'receipts.id')
             .where((activeReceipt) =>
-              activeReceipt.whereNull('later_receipts.status').orWhereNot('later_receipts.status', 'EXCLUIDO')
+              activeReceipt.whereNull('later_receipts.status').orWhereNotIn('later_receipts.status', ['EXCLUIDO', 'CANCELADO'])
             )
         })
         r.whereHas('employeeVerificationXReceipts', (evxr) => {
@@ -1414,7 +1414,7 @@ export default class OrderCertificatesController {
     if (emolumentCode) {
       query.whereHas('receipt', (r) => {
         r.where((activeReceipt) =>
-          activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')
+          activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
         )
         r.whereHas('items', (it) => {
           it.whereHas('emolument', (e) => {
@@ -1559,7 +1559,7 @@ export default class OrderCertificatesController {
       ? await Receipt.query()
         .where('companiesId', authenticate.companies_id)
         .whereIn('orderCertificateId', orderIds)
-        .where((receipt) => receipt.whereNull('status').orWhereNot('status', 'EXCLUIDO'))
+        .where((receipt) => receipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO']))
         .select([
           'id',
           'order_certificate_id',

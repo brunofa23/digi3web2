@@ -387,7 +387,7 @@ export default class ReceiptsController {
       const orderCertificateId = request.input('orderCertificateId')
       if (orderCertificateId) query.where('order_certificate_id', orderCertificateId)
       if (request.input('activeOnly') === 'true') {
-        query.where((q) => q.whereNull('status').orWhereNot('status', 'EXCLUIDO'))
+        query.where((q) => q.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO']))
       }
 
       const serviceId = request.input('serviceId')
@@ -495,7 +495,7 @@ export default class ReceiptsController {
       const activeReceiptsQuery = Receipt.query({ client: trx })
         .where('companies_id', authenticate.companies_id)
         .where('order_certificate_id', receiptData.orderCertificateId)
-        .where((q) => q.whereNull('status').orWhereNot('status', 'EXCLUIDO'))
+        .where((q) => q.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO']))
       const activeReceiptCount = await activeReceiptsQuery.count('* as total')
       const activeReceipts = Number(activeReceiptCount[0]?.$extras?.total ?? 0)
       const receiptLimit = Number(orderCertificate.bookId) === 2 ? 3 : 1
@@ -757,9 +757,10 @@ export default class ReceiptsController {
 
   public async destroy({ auth, request, params, response }: HttpContextContract) {
     const authenticate = await auth.use('api').authenticate()
-    const { username, password } = await request.validate({ schema: schema.create({
+    const { username, password, finalizeCancellation = false } = await request.validate({ schema: schema.create({
       username: schema.string({ trim: true }, [rules.maxLength(45)]),
       password: schema.string(),
+      finalizeCancellation: schema.boolean.optional(),
     }) })
     const authorizer = await User.query()
       .where('companies_id', authenticate.companies_id)
@@ -782,6 +783,9 @@ export default class ReceiptsController {
       const receipt = await Receipt.query({ client: trx })
         .where('companies_id', authenticate.companies_id)
         .where('id', params.id).forUpdate().firstOrFail()
+      if (receipt.status === 'EXCLUIDO' || receipt.status === 'CANCELADO') {
+        throw new BadRequestException('Recibo já cancelado.', 409, 'receipt_cancelled')
+      }
       await this.checkInvoice(receipt, trx)
       const previousStatus = receipt.status
       const previousFinalizedAt = receipt.financialFinalizedAt
@@ -791,24 +795,29 @@ export default class ReceiptsController {
         .where('companies_id', authenticate.companies_id)
         .where('receipt_id', receipt.id)
 
+      if (finalizeCancellation && receipt.status !== 'REABERTO') {
+        throw new BadRequestException('Reabra o recibo antes de cancelá-lo definitivamente.', 409, 'receipt_not_reopened')
+      }
       await this.cancelActivePayments(receipt, trx)
       await ReceiptItem.query({ client: trx })
         .where('companies_id', authenticate.companies_id)
         .where('receipt_id', receipt.id)
         .delete()
 
-      receipt.status = 'REABERTO'
+      receipt.status = finalizeCancellation ? 'CANCELADO' : 'REABERTO'
       receipt.dateStamp = null
       await receipt.save()
       const now = DateTime.local()
       await AuditLog.create({
         companiesId: authenticate.companies_id,
         userId: authorizer.id,
-        action: 'receipt_cancel',
+        action: finalizeCancellation ? 'receipt_cancel_final' : 'receipt_cancel',
         entityTable: 'receipts',
         entityId: receipt.id,
         resourceKey: `receipts:${receipt.id}`,
-        description: `Usuário ${authorizer.name || authorizer.username} autorizou o cancelamento do recibo ${receipt.id}, solicitado por ${authenticate.name || authenticate.username}.`,
+        description: finalizeCancellation
+          ? `Usuário ${authorizer.name || authorizer.username} cancelou definitivamente o recibo ${receipt.id}, solicitado por ${authenticate.name || authenticate.username}.`
+          : `Usuário ${authorizer.name || authorizer.username} autorizou o cancelamento do recibo ${receipt.id}, solicitado por ${authenticate.name || authenticate.username}.`,
         metadata: {
           authorizedByUserId: authorizer.id,
           requestedByUserId: authenticate.id,
