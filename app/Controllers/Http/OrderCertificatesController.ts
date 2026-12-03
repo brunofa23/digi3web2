@@ -1059,6 +1059,10 @@ export default class OrderCertificatesController {
       })
       .preload('secondcopyCertificate', (q) => {
         q.select('*')
+        q.preload('typebook', (typebookQuery) => {
+          typebookQuery.select('id', 'books_id')
+          typebookQuery.preload('book', (bookQuery) => bookQuery.select('id', 'description'))
+        })
         q.preload('applicantPerson', (p) => p.select('name', 'cpf'))
         q.preload('registered1Person', (p) => p.select('name', 'cpf'))
         q.preload('registered2Person', (p) => p.select('name', 'cpf'))
