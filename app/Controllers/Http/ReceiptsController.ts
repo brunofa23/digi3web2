@@ -29,6 +29,30 @@ type ReceiptItemPayload = {
 const CANCEL_RECEIPT_PERMISSION_ID = 48
 
 export default class ReceiptsController {
+  public async printReport({ auth, request, response }: HttpContextContract) {
+    const user = await auth.use('api').authenticate()
+    const filters = await request.validate({ schema: schema.create({
+      dateStart: schema.date({ format: 'yyyy-MM-dd' }),
+      dateEnd: schema.date({ format: 'yyyy-MM-dd' }),
+    }) })
+
+    if (filters.dateEnd < filters.dateStart) {
+      throw new BadRequestException('A data final deve ser igual ou posterior à data inicial.', 422, 'invalid_report_period')
+    }
+
+    const query = Receipt.query()
+      .where('companies_id', user.companies_id)
+      .whereNotNull('date_protocol')
+      .where('date_protocol', '>=', `${filters.dateStart.toISODate()} 00:00:00`)
+      .where('date_protocol', '<', filters.dateEnd.plus({ days: 1 }).toFormat('yyyy-MM-dd 00:00:00'))
+      .preload('service')
+      .preload('items', (itemsQuery) => itemsQuery.preload('emolument').orderBy('id', 'asc'))
+      .orderBy('date_protocol', 'asc')
+      .orderBy('id', 'asc')
+
+    return response.ok(await query.paginate(Math.max(1, Number(request.input('page', 1)) || 1), 100))
+  }
+
   private async syncOrderImageSearch(orderCertificateId: number, companiesId: number, imageSearch: any, trx: any) {
     const columns: Record<string, string> = {
       imageTypebookId: 'imageTypebookId',
@@ -556,7 +580,7 @@ export default class ReceiptsController {
           companiesId: authenticate.companies_id,
           employeeVerificationId: initialVerification.id,
           userId: authenticate.id,
-          date: DateTime.local(), // agora
+          date: DateTime.now().setZone('America/Sao_Paulo'),
           item: 1,
         },
         { client: trx }
@@ -608,9 +632,6 @@ export default class ReceiptsController {
         financialFinalizedAt: finalizedAtInput, ...receiptData
       } = payload as any
       if (finalizedAtInput !== undefined) {
-        if (!receipt.financialFinalizedAt) {
-          throw new BadRequestException('A data só pode ser ajustada após a finalização do recebimento.', 409, 'receipt_not_finalized')
-        }
         const finalizedAt = DateTime.fromISO(finalizedAtInput, { setZone: true })
         if (!finalizedAt.isValid) {
           throw new BadRequestException('Data de finalização inválida.', 400, 'receipt_finalized_at_invalid')
