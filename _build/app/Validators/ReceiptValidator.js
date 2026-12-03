@@ -65,6 +65,7 @@ class ReceiptValidator {
                 Validator_1.rules.exists({ table: 'tributations', column: 'id' }),
             ]),
             status: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(15)]),
+            financialFinalizedAt: Validator_1.schema.string.optional({ trim: true }),
             items: Validator_1.schema.array.optional().members(Validator_1.schema.object().members({
                 emolumentId: Validator_1.schema.number([Validator_1.rules.exists({ table: 'emoluments', column: 'id' })]),
                 qtde: Validator_1.schema.number.optional(),

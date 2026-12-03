@@ -24,6 +24,26 @@ const Hash_1 = __importDefault(global[Symbol.for('ioc.use')]("Adonis/Core/Hash")
 const Validator_1 = global[Symbol.for('ioc.use')]("Adonis/Core/Validator");
 const CANCEL_RECEIPT_PERMISSION_ID = 48;
 class ReceiptsController {
+    async printReport({ auth, request, response }) {
+        const user = await auth.use('api').authenticate();
+        const filters = await request.validate({ schema: Validator_1.schema.create({
+                dateStart: Validator_1.schema.date({ format: 'yyyy-MM-dd' }),
+                dateEnd: Validator_1.schema.date({ format: 'yyyy-MM-dd' }),
+            }) });
+        if (filters.dateEnd < filters.dateStart) {
+            throw new BadRequestException_1.default('A data final deve ser igual ou posterior à data inicial.', 422, 'invalid_report_period');
+        }
+        const query = Receipt_1.default.query()
+            .where('companies_id', user.companies_id)
+            .whereNotNull('date_protocol')
+            .where('date_protocol', '>=', `${filters.dateStart.toISODate()} 00:00:00`)
+            .where('date_protocol', '<', filters.dateEnd.plus({ days: 1 }).toFormat('yyyy-MM-dd 00:00:00'))
+            .preload('service')
+            .preload('items', (itemsQuery) => itemsQuery.preload('emolument').orderBy('id', 'asc'))
+            .orderBy('date_protocol', 'asc')
+            .orderBy('id', 'asc');
+        return response.ok(await query.paginate(Math.max(1, Number(request.input('page', 1)) || 1), 100));
+    }
     async syncOrderImageSearch(orderCertificateId, companiesId, imageSearch, trx) {
         const columns = {
             imageTypebookId: 'imageTypebookId',
@@ -346,7 +366,7 @@ class ReceiptsController {
             if (orderCertificateId)
                 query.where('order_certificate_id', orderCertificateId);
             if (request.input('activeOnly') === 'true') {
-                query.where((q) => q.whereNull('status').orWhereNot('status', 'EXCLUIDO'));
+                query.where((q) => q.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO']));
             }
             const serviceId = request.input('serviceId');
             if (serviceId)
@@ -423,7 +443,7 @@ class ReceiptsController {
             const activeReceiptsQuery = Receipt_1.default.query({ client: trx })
                 .where('companies_id', authenticate.companies_id)
                 .where('order_certificate_id', receiptData.orderCertificateId)
-                .where((q) => q.whereNull('status').orWhereNot('status', 'EXCLUIDO'));
+                .where((q) => q.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO']));
             const activeReceiptCount = await activeReceiptsQuery.count('* as total');
             const activeReceipts = Number(activeReceiptCount[0]?.$extras?.total ?? 0);
             const receiptLimit = Number(orderCertificate.bookId) === 2 ? 3 : 1;
@@ -468,7 +488,7 @@ class ReceiptsController {
                 companiesId: authenticate.companies_id,
                 employeeVerificationId: initialVerification.id,
                 userId: authenticate.id,
-                date: luxon_1.DateTime.local(),
+                date: luxon_1.DateTime.now().setZone('America/Sao_Paulo'),
                 item: 1,
             }, { client: trx });
             await trx.commit();
@@ -502,7 +522,14 @@ class ReceiptsController {
             }
             const payload = await request.validate(ReceiptValidator_1.default);
             console.log(payload);
-            const { items, imageTypebookId, imageBook, imageSheet, imageSide, imageIndexbook, imageTerm, ...receiptData } = payload;
+            const { items, imageTypebookId, imageBook, imageSheet, imageSide, imageIndexbook, imageTerm, financialFinalizedAt: finalizedAtInput, ...receiptData } = payload;
+            if (finalizedAtInput !== undefined) {
+                const finalizedAt = luxon_1.DateTime.fromISO(finalizedAtInput, { setZone: true });
+                if (!finalizedAt.isValid) {
+                    throw new BadRequestException_1.default('Data de finalização inválida.', 400, 'receipt_finalized_at_invalid');
+                }
+                receiptData.financialFinalizedAt = finalizedAt;
+            }
             if (receiptData.orderCertificateId !== receipt.orderCertificateId) {
                 throw new BadRequestException_1.default('A certidão do recibo não pode ser alterada.', 409, 'receipt_order_change');
             }
@@ -629,9 +656,10 @@ class ReceiptsController {
     }
     async destroy({ auth, request, params, response }) {
         const authenticate = await auth.use('api').authenticate();
-        const { username, password } = await request.validate({ schema: Validator_1.schema.create({
+        const { username, password, finalizeCancellation = false } = await request.validate({ schema: Validator_1.schema.create({
                 username: Validator_1.schema.string({ trim: true }, [Validator_1.rules.maxLength(45)]),
                 password: Validator_1.schema.string(),
+                finalizeCancellation: Validator_1.schema.boolean.optional(),
             }) });
         const authorizer = await User_1.default.query()
             .where('companies_id', authenticate.companies_id)
@@ -654,6 +682,9 @@ class ReceiptsController {
             const receipt = await Receipt_1.default.query({ client: trx })
                 .where('companies_id', authenticate.companies_id)
                 .where('id', params.id).forUpdate().firstOrFail();
+            if (receipt.status === 'EXCLUIDO' || receipt.status === 'CANCELADO') {
+                throw new BadRequestException_1.default('Recibo já cancelado.', 409, 'receipt_cancelled');
+            }
             await this.checkInvoice(receipt, trx);
             const previousStatus = receipt.status;
             const previousFinalizedAt = receipt.financialFinalizedAt;
@@ -662,23 +693,28 @@ class ReceiptsController {
             const previousItems = await ReceiptItem_1.default.query({ client: trx })
                 .where('companies_id', authenticate.companies_id)
                 .where('receipt_id', receipt.id);
+            if (finalizeCancellation && receipt.status !== 'REABERTO') {
+                throw new BadRequestException_1.default('Reabra o recibo antes de cancelá-lo definitivamente.', 409, 'receipt_not_reopened');
+            }
             await this.cancelActivePayments(receipt, trx);
             await ReceiptItem_1.default.query({ client: trx })
                 .where('companies_id', authenticate.companies_id)
                 .where('receipt_id', receipt.id)
                 .delete();
-            receipt.status = 'REABERTO';
+            receipt.status = finalizeCancellation ? 'CANCELADO' : 'REABERTO';
             receipt.dateStamp = null;
             await receipt.save();
             const now = luxon_1.DateTime.local();
             await AuditLog_1.default.create({
                 companiesId: authenticate.companies_id,
                 userId: authorizer.id,
-                action: 'receipt_cancel',
+                action: finalizeCancellation ? 'receipt_cancel_final' : 'receipt_cancel',
                 entityTable: 'receipts',
                 entityId: receipt.id,
                 resourceKey: `receipts:${receipt.id}`,
-                description: `Usuário ${authorizer.name || authorizer.username} autorizou o cancelamento do recibo ${receipt.id}, solicitado por ${authenticate.name || authenticate.username}.`,
+                description: finalizeCancellation
+                    ? `Usuário ${authorizer.name || authorizer.username} cancelou definitivamente o recibo ${receipt.id}, solicitado por ${authenticate.name || authenticate.username}.`
+                    : `Usuário ${authorizer.name || authorizer.username} autorizou o cancelamento do recibo ${receipt.id}, solicitado por ${authenticate.name || authenticate.username}.`,
                 metadata: {
                     authorizedByUserId: authorizer.id,
                     requestedByUserId: authenticate.id,

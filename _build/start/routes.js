@@ -278,6 +278,7 @@ Route_1.default.group(() => {
     Route_1.default.get('/receipts/reports/emoluments-analytic', 'ReceiptsController.emolumentsAnalyticReport');
     Route_1.default.get('/receipts/reports/emoluments-synthetic', 'ReceiptsController.emolumentsSyntheticReport');
     Route_1.default.get('/receipts/reports/stamps-usage', 'ReceiptsController.stampsUsageReport');
+    Route_1.default.get('/receipts/reports/print', 'ReceiptsController.printReport');
     Route_1.default.resource('/receipts', 'ReceiptsController').apiOnly();
     Route_1.default.get('/tributations', 'TributationsController.index').middleware('tributationPermission:index');
     Route_1.default.get('/tributations/:id', 'TributationsController.show').middleware('tributationPermission:show');

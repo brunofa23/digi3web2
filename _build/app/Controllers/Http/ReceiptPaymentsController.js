@@ -23,6 +23,22 @@ const planSchema = Validator_1.schema.create({
 });
 const cents = (amount) => Math.round(Number(amount) * 100);
 const error = (message, status = 400) => new BadRequestException_1.default(message, status, 'RECEIPT_PAYMENT_ERROR');
+const getReceivedAtRange = (dateFrom, dateTo) => {
+    const parseDate = (value) => {
+        if (!value)
+            return null;
+        const date = String(value);
+        const parsed = luxon_1.DateTime.fromISO(date);
+        if (!parsed.isValid || !/^\d{4}-\d{2}-\d{2}$/.test(date))
+            throw error('Período inválido.');
+        return parsed.startOf('day');
+    };
+    const from = parseDate(dateFrom);
+    const to = parseDate(dateTo);
+    if (from && to && from.toMillis() > to.toMillis())
+        throw error('A data inicial não pode ser posterior à data final.');
+    return { start: from?.toSQL(), end: to?.plus({ days: 1 }).startOf('day').toSQL() };
+};
 class ReceiptPaymentsController {
     async ensureReceivablesPermission(user) {
         if (user.superuser)
@@ -65,6 +81,11 @@ class ReceiptPaymentsController {
         if (Number.isInteger(paymentMethodId) && paymentMethodId > 0) {
             query.where('fin_paymentmethod_id', paymentMethodId);
         }
+        const receivedAtRange = getReceivedAtRange(request.input('dateFrom'), request.input('dateTo'));
+        if (receivedAtRange.start)
+            query.where('received_at', '>=', receivedAtRange.start);
+        if (receivedAtRange.end)
+            query.where('received_at', '<', receivedAtRange.end);
         const total = await query.clone().clearOrder().sum('amount as total').first();
         const page = Math.max(1, Number(request.input('page', 1)) || 1);
         const perPage = Math.min(100, Math.max(1, Number(request.input('perPage', 50)) || 50));
@@ -95,14 +116,21 @@ class ReceiptPaymentsController {
             totalQuery.whereHas('receiptPayment', (payment) => payment.where('fin_paymentmethod_id', paymentMethodId));
         }
         const date = request.input('date');
-        if (date) {
-            const day = luxon_1.DateTime.fromISO(String(date));
-            if (!day.isValid || !/^\d{4}-\d{2}-\d{2}$/.test(String(date)))
-                throw error('Data inválida.');
-            const start = day.startOf('day').toSQL();
-            const end = day.plus({ days: 1 }).startOf('day').toSQL();
-            query.where('received_at', '>=', start).where('received_at', '<', end);
-            totalQuery.where('received_at', '>=', start).where('received_at', '<', end);
+        const receivedAtRange = date
+            ? (() => {
+                const day = luxon_1.DateTime.fromISO(String(date));
+                if (!day.isValid || !/^\d{4}-\d{2}-\d{2}$/.test(String(date)))
+                    throw error('Data inválida.');
+                return { start: day.startOf('day').toSQL(), end: day.plus({ days: 1 }).startOf('day').toSQL() };
+            })()
+            : getReceivedAtRange(request.input('dateFrom'), request.input('dateTo'));
+        if (receivedAtRange.start) {
+            query.where('received_at', '>=', receivedAtRange.start);
+            totalQuery.where('received_at', '>=', receivedAtRange.start);
+        }
+        if (receivedAtRange.end) {
+            query.where('received_at', '<', receivedAtRange.end);
+            totalQuery.where('received_at', '<', receivedAtRange.end);
         }
         const page = Math.max(1, Number(request.input('page', 1)) || 1);
         const perPage = Math.min(100, Math.max(1, Number(request.input('perPage', 50)) || 50));
