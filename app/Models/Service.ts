@@ -30,6 +30,9 @@ export default class Service extends BaseModel {
   @column()
   public free:boolean
 
+  @column({ columnName: 'main_emolument_id' })
+  public mainEmolumentId: number | null
+
   @column()
   public inactive: boolean
 
