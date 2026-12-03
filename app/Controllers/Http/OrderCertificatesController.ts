@@ -1058,9 +1058,9 @@ export default class OrderCertificatesController {
         query.preload('declarant', (q) => q.select('name', 'cpf'))
       })
       .preload('secondcopyCertificate', (q) => {
-        q.select('*')
+        q.where('companies_id', authenticate.companies_id).select('*')
         q.preload('typebook', (typebookQuery) => {
-          typebookQuery.select('id', 'books_id')
+          typebookQuery.where('companies_id', authenticate.companies_id).select('id', 'name', 'books_id')
           typebookQuery.preload('book', (bookQuery) => bookQuery.select('id', 'description'))
         })
         q.preload('applicantPerson', (p) => p.select('name', 'cpf'))
@@ -1855,6 +1855,7 @@ export default class OrderCertificatesController {
       })
       json.receipt = json.receipts[json.receipts.length - 1] ?? null
       json.receiptNumbers = json.receipts.map((receipt) => Number(receipt.id))
+      if (bookId !== 21) delete json.secondcopyCertificate
       if (bookId !== 24) delete json.mandateCertificate
       else json.mandateCertificate = mandateCertificates.get(Number(order.certificateId)) ?? null
       if (bookId !== 25) delete json.communicationCertificate
