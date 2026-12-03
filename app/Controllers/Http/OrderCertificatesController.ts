@@ -1164,13 +1164,18 @@ export default class OrderCertificatesController {
     //RECEIPT FREE
     if (freeReceipt === 'true') {
       query.whereHas('receipt', (r) => {
-        r.where('free', true).where((activeReceipt) =>
+        r.where((receiptType) => {
+          receiptType.where('free', true).orWhereDoesntHave('items', (item) => {
+            item.where('amount', '>', 0)
+          })
+        }).where((activeReceipt) =>
           activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')
         )
       })
     } else if (freeReceipt === 'false') {
       query.whereHas('receipt', (r) => {
-        r.where('free', false).where((activeReceipt) =>
+        r.where('free', false).whereHas('items', (item) => item.where('amount', '>', 0))
+          .where((activeReceipt) =>
           activeReceipt.whereNull('status').orWhereNot('status', 'EXCLUIDO')
         )
       })
@@ -1571,12 +1576,13 @@ export default class OrderCertificatesController {
           'security_sheet',
           'habilitation_proccess',
           'status',
+          'created_at',
         ])
         .preload('tributation', (q) => q.select(['id', 'description']))
         .preload('service', (q) => q.select(['id', 'description']))
         .preload('items', (itemsQuery) => {
           itemsQuery
-            .select(['receipt_id', 'emolument_id', 'qtde'])
+            .select(['receipt_id', 'emolument_id', 'qtde', 'amount'])
             .preload('emolument', (q) => q.select(['code', 'arquivamento']))
         })
         .orderBy('id', 'asc')
@@ -1835,6 +1841,8 @@ export default class OrderCertificatesController {
           .reduce((total, item) => total + Number(item.qtde || 0), 0)
 
         receiptJson.emolumentCode = codeList
+        receiptJson.total = (receiptJson.items || [])
+          .reduce((total, item) => total + Number(item.amount || 0) * Number(item.qtde || 0), 0)
         receiptJson.arquivamentoQuantity = arquivamentoQuantity
         receiptJson.latestEmployeeVerificationReceipt =
           latestEmployeeVerificationByReceipt.get(Number(receipt.id)) ?? null
