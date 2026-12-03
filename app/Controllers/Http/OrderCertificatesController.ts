@@ -1168,11 +1168,8 @@ export default class OrderCertificatesController {
     //RECEIPT FREE
     if (freeReceipt === 'true') {
       query.whereHas('receipt', (r) => {
-        r.where((receiptType) => {
-          receiptType.where('free', true).orWhereDoesntHave('items', (item) => {
-            item.where('amount', '>', 0)
-          })
-        }).where((activeReceipt) =>
+        r.whereHas('service', (service) => service.where('free', true))
+          .where((activeReceipt) =>
           activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
         )
       })
@@ -1583,7 +1580,7 @@ export default class OrderCertificatesController {
           'created_at',
         ])
         .preload('tributation', (q) => q.select(['id', 'description']))
-        .preload('service', (q) => q.select(['id', 'description']))
+        .preload('service', (q) => q.select(['id', 'description', 'free']))
         .preload('items', (itemsQuery) => {
           itemsQuery
             .select(['receipt_id', 'emolument_id', 'qtde', 'amount'])
