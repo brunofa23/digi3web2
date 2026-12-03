@@ -81,6 +81,7 @@ export default class ReceiptValidator {
     ]),
 
     status: schema.string.optional({ trim: true }, [rules.maxLength(15)]),
+    financialFinalizedAt: schema.string.optional({ trim: true }),
 
     items: schema.array.optional().members(
       schema.object().members({

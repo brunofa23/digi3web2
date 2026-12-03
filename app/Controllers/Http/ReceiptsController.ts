@@ -605,8 +605,18 @@ export default class ReceiptsController {
       console.log(payload)
       const {
         items, imageTypebookId, imageBook, imageSheet, imageSide, imageIndexbook, imageTerm,
-        ...receiptData
+        financialFinalizedAt: finalizedAtInput, ...receiptData
       } = payload as any
+      if (finalizedAtInput !== undefined) {
+        if (!receipt.financialFinalizedAt) {
+          throw new BadRequestException('A data só pode ser ajustada após a finalização do recebimento.', 409, 'receipt_not_finalized')
+        }
+        const finalizedAt = DateTime.fromISO(finalizedAtInput, { setZone: true })
+        if (!finalizedAt.isValid) {
+          throw new BadRequestException('Data de finalização inválida.', 400, 'receipt_finalized_at_invalid')
+        }
+        receiptData.financialFinalizedAt = finalizedAt
+      }
       if (receiptData.orderCertificateId !== receipt.orderCertificateId) {
         throw new BadRequestException('A certidão do recibo não pode ser alterada.', 409, 'receipt_order_change')
       }
