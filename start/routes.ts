@@ -372,6 +372,7 @@ Route.group(() => {
   Route.get('/receipts/reports/emoluments-analytic', 'ReceiptsController.emolumentsAnalyticReport')
   Route.get('/receipts/reports/emoluments-synthetic', 'ReceiptsController.emolumentsSyntheticReport')
   Route.get('/receipts/reports/stamps-usage', 'ReceiptsController.stampsUsageReport')
+  Route.get('/receipts/reports/print', 'ReceiptsController.printReport')
   Route.resource('/receipts', 'ReceiptsController').apiOnly()
 
 
