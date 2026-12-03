@@ -1170,8 +1170,8 @@ export default class OrderCertificatesController {
       query.whereHas('receipt', (r) => {
         r.whereHas('service', (service) => service.where('free', true))
           .where((activeReceipt) =>
-          activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
-        )
+            activeReceipt.whereNull('status').orWhereNotIn('status', ['EXCLUIDO', 'CANCELADO'])
+          )
       })
     } else if (freeReceipt === 'false') {
       query.whereHas('receipt', (r) => {
