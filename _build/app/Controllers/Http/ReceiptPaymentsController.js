@@ -153,7 +153,7 @@ class ReceiptPaymentsController {
                 throw error('Recibo já finalizado.', 409);
             receipt.free = true;
             await ReceiptItem_1.default.query({ client: trx }).where('receipt_id', receipt.id).update({ amount: 0 });
-            receipt.financialFinalizedAt = luxon_1.DateTime.local();
+            receipt.financialFinalizedAt = luxon_1.DateTime.now().setZone('America/Sao_Paulo');
             await receipt.save();
             await trx.commit();
             return response.ok(receipt);
@@ -190,7 +190,7 @@ class ReceiptPaymentsController {
                 throw error('A soma das formas de pagamento deve ser igual ao total salvo do recibo.');
             }
             let distributed = 0;
-            const now = luxon_1.DateTime.local();
+            const now = luxon_1.DateTime.now().setZone('America/Sao_Paulo');
             for (const [group, line] of payload.payments.entries()) {
                 const lineCents = cents(line.amount);
                 if (!Number.isFinite(line.amount) || lineCents <= 0 || Math.abs(line.amount * 100 - lineCents) > 0.001) {
@@ -267,7 +267,7 @@ class ReceiptPaymentsController {
             }
             if (payment.receivedAt)
                 throw error('Parcela já recebida.', 409);
-            const now = luxon_1.DateTime.local();
+            const now = luxon_1.DateTime.now().setZone('America/Sao_Paulo');
             payment.receivedAt = now;
             payment.receivedBy = user.id;
             await payment.save();
