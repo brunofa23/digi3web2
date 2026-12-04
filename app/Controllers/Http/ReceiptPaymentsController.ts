@@ -149,7 +149,7 @@ export default class ReceiptPaymentsController {
       if (receipt.financialFinalizedAt) throw error('Recibo já finalizado.', 409)
       receipt.free = true
       await ReceiptItem.query({ client: trx }).where('receipt_id', receipt.id).update({ amount: 0 })
-      receipt.financialFinalizedAt = DateTime.local()
+      receipt.financialFinalizedAt = DateTime.now().setZone('America/Sao_Paulo')
       await receipt.save()
       await trx.commit()
       return response.ok(receipt)
@@ -183,7 +183,7 @@ export default class ReceiptPaymentsController {
         throw error('A soma das formas de pagamento deve ser igual ao total salvo do recibo.')
       }
       let distributed = 0
-      const now = DateTime.local()
+      const now = DateTime.now().setZone('America/Sao_Paulo')
       for (const [group, line] of payload.payments.entries()) {
         const lineCents = cents(line.amount)
         if (!Number.isFinite(line.amount) || lineCents <= 0 || Math.abs(line.amount * 100 - lineCents) > 0.001) {
@@ -257,7 +257,7 @@ export default class ReceiptPaymentsController {
         throw error('Parcela cancelada.', 409)
       }
       if (payment.receivedAt) throw error('Parcela já recebida.', 409)
-      const now = DateTime.local()
+      const now = DateTime.now().setZone('America/Sao_Paulo')
       payment.receivedAt = now
       payment.receivedBy = user.id
       await payment.save()
