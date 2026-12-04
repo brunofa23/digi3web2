@@ -33,12 +33,13 @@ export default class CompaniesController {
     }
   }
   private async recalculateActIssqn(companyId: number, rate: number, trx: any) {
-    await Database.from('emoluments').useTransaction(trx)
-      .where('companies_id', companyId).where('type', 'ATO')
-      .update({
-        issqn_amount: Database.raw('ROUND(emolument_amount * ? / 100, 2)', [rate]),
-        price: Database.raw('emolument_amount + recompe_amount + tfj_amount + ROUND(emolument_amount * ? / 100, 2)', [rate]),
-      })
+    await trx.rawQuery(
+      `UPDATE emoluments
+       SET issqn_amount = ROUND(emolument_amount * ? / 100, 2),
+           price = emolument_amount + recompe_amount + tfj_amount + ROUND(emolument_amount * ? / 100, 2)
+       WHERE companies_id = ? AND type = 'ATO'`,
+      [rate, rate, companyId]
+    )
   }
 
   public async currentIssqn({ auth, response }: HttpContextContract) {
