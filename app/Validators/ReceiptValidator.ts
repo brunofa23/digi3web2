@@ -88,6 +88,9 @@ export default class ReceiptValidator {
         emolumentId: schema.number([rules.exists({ table: 'emoluments', column: 'id' })]),
         qtde: schema.number.optional(),
         amount: schema.number.optional(),
+        emolumentAmount: schema.number.optional([rules.range(0, 99999999.99)]),
+        recompeAmount: schema.number.optional([rules.range(0, 99999999.99)]),
+        tfjAmount: schema.number.optional([rules.range(0, 99999999.99)]),
       })
     ),
   })

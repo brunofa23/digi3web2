@@ -19,6 +19,7 @@ export default class CompanyValidator {
     phoneresponsable: schema.string.optional(),
     email: schema.string.optional({}, [rules.email(),]),
     status: schema.boolean(),
+    issqn: schema.number.nullableAndOptional([rules.range(0, 100)]),
     cloud:schema.number(),
     use_device_control: schema.boolean.optional(),
     use_device_cookie_control: schema.boolean.optional(),

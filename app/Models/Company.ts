@@ -27,6 +27,7 @@ export default class Company extends BaseModel {
       'phoneresponsable',
       'email',
       'status',
+      'issqn',
       'cloud',
       'use_device_control',
       'use_device_cookie_control',
@@ -123,6 +124,9 @@ export default class Company extends BaseModel {
 
   @column()
   public status: Boolean
+
+  @column()
+  public issqn: string | number | null
 
   @column()
   public cloud: number

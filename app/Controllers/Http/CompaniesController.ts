@@ -1,6 +1,8 @@
 import type { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
 import BadRequest from 'App/Exceptions/BadRequestException'
 import Company from 'App/Models/Company'
+import Database from '@ioc:Adonis/Lucid/Database'
+import { schema, rules } from '@ioc:Adonis/Core/Validator'
 import Entity from 'App/Models/Entity'
 import validations from 'App/Services/Validations/validations'
 import CompanyValidator from 'App/Validators/CompanyValidator'
@@ -23,6 +25,44 @@ export default class CompaniesController {
         'company_error_upload_limit'
       )
     }
+  }
+  private validateIssqnRate(value: number | null | undefined) {
+    if (value !== null && value !== undefined &&
+      Math.abs(value * 100 - Math.round(value * 100)) > 0.000001) {
+      throw new BadRequest('A alíquota ISSQN deve ter no máximo duas casas decimais.', 422, 'company_issqn_precision')
+    }
+  }
+  private async recalculateActIssqn(companyId: number, rate: number, trx: any) {
+    await Database.from('emoluments').useTransaction(trx)
+      .where('companies_id', companyId).where('type', 'ATO')
+      .update({
+        issqn_amount: Database.raw('ROUND(emolument_amount * ? / 100, 2)', [rate]),
+        price: Database.raw('emolument_amount + recompe_amount + tfj_amount + ROUND(emolument_amount * ? / 100, 2)', [rate]),
+      })
+  }
+
+  public async currentIssqn({ auth, response }: HttpContextContract) {
+    const user = await auth.use('api').authenticate()
+    const company = await Company.findOrFail(user.companies_id)
+    return response.ok({ issqn: company.issqn })
+  }
+
+  public async updateCurrentIssqn({ auth, request, response }: HttpContextContract) {
+    const user = await auth.use('api').authenticate()
+    const { issqn } = await request.validate({ schema: schema.create({
+      issqn: schema.number([rules.range(0, 100)]),
+    }) })
+    this.validateIssqnRate(issqn)
+
+    await Database.transaction(async (trx) => {
+      const company = await Company.query({ client: trx })
+        .where('id', user.companies_id).forUpdate().firstOrFail()
+      company.issqn = issqn
+      await company.save()
+      await this.recalculateActIssqn(company.id, issqn, trx)
+    })
+
+    return response.ok({ issqn })
   }
   private async validateFinEntityLink(authenticate: any, finEntityId?: number | null, companyId?: number) {
     if (!finEntityId) return
@@ -92,6 +132,7 @@ export default class CompaniesController {
     this.ensureDigi3Superuser(authenticate)
     const body = await request.validate(CompanyValidator)
     const { situation_ids: situationIds, ...companyPayload } = body
+    this.validateIssqnRate(companyPayload.issqn)
     this.validateUploadLimit(companyPayload.max_upload_size_mb)
     await this.validateFinEntityLink(authenticate, companyPayload.fin_entity_id)
     const companyByName = await Company.findBy('name', companyPayload.name)
@@ -150,9 +191,16 @@ export default class CompaniesController {
     }
 
     const body = await request.validate(CompanyValidator)
+    this.validateIssqnRate(body.issqn)
     const situationIds = body.situation_ids || []
     this.validateUploadLimit(body.max_upload_size_mb)
     const data = await Company.findOrFail(companyId)
+    const nextIssqn = body.issqn === undefined ? data.issqn : body.issqn
+    if (body.issqn === null && data.issqn !== null) {
+      throw new BadRequest('Informe 0% para zerar a alíquota ISSQN.', 422, 'company_issqn_required')
+    }
+    const issqnChanged = (nextIssqn === null) !== (data.issqn === null) ||
+      (nextIssqn !== null && Number(nextIssqn) !== Number(data.issqn))
     await this.validateFinEntityLink(authenticate, body.fin_entity_id, companyId)
 
     if (body.name !== data.name) {
@@ -194,6 +242,7 @@ export default class CompaniesController {
       phoneresponsable: body.phoneresponsable,
       email: body.email,
       status: body.status,
+      issqn: nextIssqn,
       cloud: body.cloud,
       use_device_control: body.use_device_control || false,
       use_device_cookie_control: body.use_device_cookie_control || false,
@@ -208,14 +257,20 @@ export default class CompaniesController {
       max_upload_size_mb: body.max_upload_size_mb ?? null,
     })
 
-    await data.save()
-    await data.related('situations').sync(situationIds)
-    await data.load('situations')
-    await data.load('finentity')
+    await Database.transaction(async (trx) => {
+      data.useTransaction(trx)
+      await data.save()
+      if (issqnChanged && nextIssqn !== null) {
+        await this.recalculateActIssqn(companyId, Number(nextIssqn), trx)
+      }
+      await data.related('situations').sync(situationIds, true, trx)
+    })
+    const updatedData = await Company.query()
+      .where('id', companyId).preload('situations').preload('finentity').firstOrFail()
 
     let successValidation: any = await new validations('company_success_101')
     return response.status(201).send({
-      data,
+      data: updatedData,
       params: companyId,
       successValidation: successValidation.code
     })

@@ -36,6 +36,21 @@ export default class ReceiptItem extends BaseModel {
   @column()
   public amount: number
 
+  @column()
+  public emolument_amount: number | null
+
+  @column()
+  public recompe_amount: number | null
+
+  @column()
+  public tfj_amount: number | null
+
+  @column()
+  public issqn_amount: number | null
+
+  @column()
+  public stampable: boolean | null
+
   @column.dateTime({ autoCreate: true })
   public createdAt: DateTime
 

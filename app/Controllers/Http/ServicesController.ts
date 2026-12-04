@@ -3,6 +3,7 @@ import type { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
 import Database from '@ioc:Adonis/Lucid/Database'
 import Service from 'App/Models/Service'
 import Emolument from 'App/Models/Emolument'
+import Company from 'App/Models/Company'
 import ServiceValidator from 'App/Validators/ServiceValidator'
 import BadRequestException from 'App/Exceptions/BadRequestException'
 
@@ -66,7 +67,9 @@ export default class ServicesController {
         .preload('emoluments')
         .firstOrFail()
 
-      return response.status(200).send(item)
+      const company = await Company.findOrFail(authenticate.companies_id)
+
+      return response.status(200).send({ ...item.serialize(), issqnRate: company.issqn })
     } catch (error) {
       throw new BadRequestException('Bad Request', 404, 'serviço não encontrado')
     }
@@ -144,6 +147,7 @@ export default class ServicesController {
     // 2) garante que todos emoluments pertencem à mesma empresa
     const valid = await Emolument.query()
       .where('companies_id', companiesId)
+      .where('type', 'ATO')
       .whereIn('id', emolumentIds)
       .select('id')
 
@@ -151,7 +155,7 @@ export default class ServicesController {
 
     if (validIds.length !== emolumentIds.length) {
       return response.unprocessableEntity({
-        message: 'Existem emoluments inválidos para esta empresa.',
+        message: 'Existem atos inválidos para esta empresa.',
       })
     }
 
@@ -174,7 +178,7 @@ export default class ServicesController {
     if (normalizedMainEmolumentId !== null &&
       (!Number.isSafeInteger(normalizedMainEmolumentId) || !validIds.includes(normalizedMainEmolumentId))) {
       return response.unprocessableEntity({
-        message: 'O ato principal deve ser um emolumento vinculado ao serviço.',
+        message: 'O ato principal deve estar vinculado ao serviço.',
       })
     }
 
