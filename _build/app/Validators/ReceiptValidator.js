@@ -70,6 +70,9 @@ class ReceiptValidator {
                 emolumentId: Validator_1.schema.number([Validator_1.rules.exists({ table: 'emoluments', column: 'id' })]),
                 qtde: Validator_1.schema.number.optional(),
                 amount: Validator_1.schema.number.optional(),
+                emolumentAmount: Validator_1.schema.number.optional([Validator_1.rules.range(0, 99999999.99)]),
+                recompeAmount: Validator_1.schema.number.optional([Validator_1.rules.range(0, 99999999.99)]),
+                tfjAmount: Validator_1.schema.number.optional([Validator_1.rules.range(0, 99999999.99)]),
             })),
         });
         this.messages = {

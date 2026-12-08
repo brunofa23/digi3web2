@@ -19,6 +19,7 @@ class CompanyValidator {
             phoneresponsable: Validator_1.schema.string.optional(),
             email: Validator_1.schema.string.optional({}, [Validator_1.rules.email(),]),
             status: Validator_1.schema.boolean(),
+            issqn: Validator_1.schema.number.nullableAndOptional([Validator_1.rules.range(0, 100)]),
             cloud: Validator_1.schema.number(),
             use_device_control: Validator_1.schema.boolean.optional(),
             use_device_cookie_control: Validator_1.schema.boolean.optional(),

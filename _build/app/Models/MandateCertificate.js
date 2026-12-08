@@ -79,6 +79,10 @@ __decorate([
     __metadata("design:type", Object)
 ], MandateCertificate.prototype, "registeredData", void 0);
 __decorate([
+    (0, Orm_1.column)({ columnName: 'registered_name_2', serializeAs: 'registeredName2' }),
+    __metadata("design:type", Object)
+], MandateCertificate.prototype, "registeredName2", void 0);
+__decorate([
     (0, Orm_1.column)({ columnName: 'registered_city', serializeAs: 'registeredCity' }),
     __metadata("design:type", Object)
 ], MandateCertificate.prototype, "registeredCity", void 0);

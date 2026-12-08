@@ -50,6 +50,26 @@ __decorate([
     __metadata("design:type", Number)
 ], ReceiptItem.prototype, "amount", void 0);
 __decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], ReceiptItem.prototype, "emolument_amount", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], ReceiptItem.prototype, "recompe_amount", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], ReceiptItem.prototype, "tfj_amount", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], ReceiptItem.prototype, "issqn_amount", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], ReceiptItem.prototype, "stampable", void 0);
+__decorate([
     Orm_1.column.dateTime({ autoCreate: true }),
     __metadata("design:type", luxon_1.DateTime)
 ], ReceiptItem.prototype, "createdAt", void 0);

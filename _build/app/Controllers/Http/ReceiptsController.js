@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const Database_1 = __importDefault(global[Symbol.for('ioc.use')]("Adonis/Lucid/Database"));
 const Receipt_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Receipt"));
 const ReceiptItem_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/ReceiptItem"));
+const Emolument_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Emolument"));
 const Stamp_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Stamp"));
 const Company_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Company"));
 const Service_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Service"));
@@ -105,7 +106,8 @@ class ReceiptsController {
                 .where('receipt_id', receipt.id)
                 .preload('emolument');
             const quantity = items
-                .filter((item) => item.emolument?.type === 'EMOLUMENTOS' && Number(item.qtde) > 0)
+                .filter((item) => (item.emolument?.type === 'EMOLUMENTOS' ||
+                (item.emolument?.type === 'ATO' && (item.stampable ?? item.emolument.stampable))) && Number(item.qtde) > 0)
                 .reduce((sum, item) => sum + Number(item.qtde || 0), 0);
             if (!quantity) {
                 throw new BadRequestException_1.default('O recibo não possui emolumentos para gerar selos.', 422, 'receipt_without_emoluments');
@@ -201,8 +203,7 @@ class ReceiptsController {
                 .preload('emolument'));
         }
         else {
-            query.preload('service', (serviceQuery) => serviceQuery.preload('emoluments'))
-                .preload('items');
+            query.preload('items', (itemsQuery) => itemsQuery.preload('emolument'));
         }
         if (filters.dateType === 'stamp') {
             query.whereBetween('date_stamp', [start, end]);
@@ -223,9 +224,10 @@ class ReceiptsController {
                 sheet: receipt.sheet ?? null,
                 dateProtocol: receipt.dateProtocol ?? null,
                 stamps: receipt.stamps ?? null,
-                actCodes: [...new Set((filterItems ? receipt.items.map((item) => item.emolument) : (receipt.service?.emoluments ?? []))
-                        .filter((emolument) => emolument.type === 'EMOLUMENTOS')
-                        .map((emolument) => String(emolument.code ?? '').trim())
+                actCodes: [...new Set(receipt.items
+                        .filter((item) => item.emolument?.type === 'EMOLUMENTOS' ||
+                        (item.emolument?.type === 'ATO' && (item.stampable ?? item.emolument.stampable)))
+                        .map((item) => String(item.emolument.code ?? '').trim())
                         .filter(Boolean))].join(','),
                 total: receipt.items.reduce((sum, item) => sum + Number(item.qtde) * Number(item.amount), 0),
             })),
@@ -403,7 +405,7 @@ class ReceiptsController {
         }
     }
     async validateEmolumentsInPivot(params) {
-        const { trx, companiesId, serviceId, items } = params;
+        const { trx, companiesId, serviceId, items, existingEmolumentIds = [] } = params;
         if (!items?.length)
             return;
         const emolumentIds = items.map((i) => Number(i.emolumentId));
@@ -413,11 +415,67 @@ class ReceiptsController {
             .where('service_id', serviceId)
             .whereIn('emolument_id', emolumentIds)
             .select('emolument_id');
-        const allowed = new Set(rows.map((r) => Number(r.emolument_id)));
+        const allowed = new Set([...rows.map((r) => Number(r.emolument_id)), ...existingEmolumentIds]);
         const invalid = emolumentIds.filter((id) => !allowed.has(Number(id)));
         if (invalid.length) {
             throw new BadRequestException_1.default(`Emolumentos inválidos para o serviço ${serviceId}: ${invalid.join(', ')}`, 400, 'invalid_emoluments');
         }
+    }
+    async buildReceiptItems(trx, companiesId, receiptId, serviceId, items, free, previous = []) {
+        const acts = await Emolument_1.default.query({ client: trx })
+            .where('companies_id', companiesId).whereIn('id', items.map((item) => item.emolumentId));
+        const byId = new Map(acts.map((act) => [act.id, act]));
+        const previousById = new Map(previous.map((item) => [item.emolumentId, item]));
+        const cents = (value) => Math.round(Number(value ?? 0) * 100);
+        const company = await Company_1.default.query({ client: trx }).where('id', companiesId).firstOrFail();
+        const issqnRate = company.issqn === null ? null : Math.round(Number(company.issqn) * 100);
+        return items.map((item) => {
+            const act = byId.get(Number(item.emolumentId));
+            if (!act)
+                throw new BadRequestException_1.default('Ato inválido para esta empresa.', 422, 'invalid_act');
+            const quantity = Number(item.qtde ?? 1);
+            if (!Number.isSafeInteger(quantity) || quantity < 0) {
+                throw new BadRequestException_1.default('Quantidade inválida para o ato.', 422, 'invalid_act_quantity');
+            }
+            const common = {
+                companiesId, receiptId, serviceId, emolumentId: act.id, qtde: quantity,
+            };
+            if (act.type !== 'ATO') {
+                return { ...common, amount: free ? 0 : Number(item.amount ?? 0) };
+            }
+            const saved = previousById.get(act.id);
+            if (!saved && issqnRate === null) {
+                throw new BadRequestException_1.default('Configure a alíquota ISSQN da empresa antes de criar recibos com atos.', 422, 'company_issqn_missing');
+            }
+            const source = saved?.emolument_amount !== null && saved?.emolument_amount !== undefined ? saved : act;
+            const emolument = item.emolumentAmount !== undefined && act.price_released
+                ? cents(item.emolumentAmount) : cents(source.emolument_amount);
+            const recompe = item.recompeAmount !== undefined && act.price_released
+                ? cents(item.recompeAmount) : cents(source.recompe_amount);
+            const tfj = item.tfjAmount !== undefined && act.price_released
+                ? cents(item.tfjAmount) : cents(source.tfj_amount);
+            const emolumentChanged = saved && emolument !== cents(saved.emolument_amount);
+            if (emolumentChanged && issqnRate === null) {
+                throw new BadRequestException_1.default('Configure a alíquota ISSQN da empresa antes de alterar o emolumento.', 422, 'company_issqn_missing');
+            }
+            const issqn = saved && !emolumentChanged ? cents(saved.issqn_amount)
+                : issqnRate === null ? cents(source.issqn_amount)
+                    : Math.round(emolument * issqnRate / 10000);
+            const parts = [emolument, recompe, tfj, issqn];
+            if (parts.some((part) => !Number.isSafeInteger(part) || part < 0) ||
+                parts.reduce((sum, part) => sum + part, 0) > 9999999999) {
+                throw new BadRequestException_1.default('Valores inválidos para o ato.', 422, 'invalid_act_amount');
+            }
+            return {
+                ...common,
+                amount: free ? 0 : parts.reduce((sum, part) => sum + part, 0) / 100,
+                emolument_amount: free ? 0 : emolument / 100,
+                recompe_amount: free ? 0 : recompe / 100,
+                tfj_amount: free ? 0 : tfj / 100,
+                issqn_amount: free ? 0 : issqn / 100,
+                stampable: saved?.stampable ?? act.stampable,
+            };
+        });
     }
     async store({ auth, request, response }) {
         const authenticate = await auth.use('api').authenticate();
@@ -474,14 +532,8 @@ class ReceiptsController {
                 items: items,
             });
             if (items.length) {
-                await receipt.related('items').createMany(items.map((it) => ({
-                    companiesId: authenticate.companies_id,
-                    receiptId: receipt.id,
-                    serviceId: receipt.serviceId,
-                    emolumentId: it.emolumentId,
-                    qtde: it.qtde ?? 1,
-                    amount: it.amount ?? 0,
-                })), { client: trx });
+                const prepared = await this.buildReceiptItems(trx, authenticate.companies_id, receipt.id, receipt.serviceId, items, receipt.free);
+                await receipt.related('items').createMany(prepared, { client: trx });
             }
             await EmployeeVerificationXReceipt_1.default.create({
                 receiptId: receipt.id,
@@ -514,6 +566,7 @@ class ReceiptsController {
                 .where('id', params.id)
                 .forUpdate()
                 .firstOrFail();
+            const previousServiceId = receipt.serviceId;
             if (receipt.status === 'CANCELADO' || receipt.status === 'EXCLUIDO') {
                 await trx.rollback();
                 return response.status(400).send({
@@ -583,22 +636,20 @@ class ReceiptsController {
             });
             await receipt.save();
             if (items && !receipt.financialFinalizedAt) {
+                const previousItems = await ReceiptItem_1.default.query({ client: trx })
+                    .where('companies_id', authenticate.companies_id).where('receipt_id', receipt.id);
                 await this.validateEmolumentsInPivot({
                     trx,
                     companiesId: authenticate.companies_id,
                     serviceId: receipt.serviceId,
                     items: items,
+                    existingEmolumentIds: previousServiceId === receipt.serviceId
+                        ? previousItems.map((item) => item.emolumentId) : [],
                 });
+                const prepared = await this.buildReceiptItems(trx, authenticate.companies_id, receipt.id, receipt.serviceId, items, receipt.free, previousItems);
                 await ReceiptItem_1.default.query({ client: trx }).where('receipt_id', receipt.id).delete();
                 if (items.length) {
-                    await receipt.related('items').createMany(items.map((it) => ({
-                        companiesId: authenticate.companies_id,
-                        receiptId: receipt.id,
-                        serviceId: receipt.serviceId,
-                        emolumentId: it.emolumentId,
-                        qtde: it.qtde ?? 1,
-                        amount: it.amount ?? 0,
-                    })), { client: trx });
+                    await receipt.related('items').createMany(prepared, { client: trx });
                 }
             }
             await trx.commit();

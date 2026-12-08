@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const Database_1 = __importDefault(global[Symbol.for('ioc.use')]("Adonis/Lucid/Database"));
 const Service_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Service"));
 const Emolument_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Emolument"));
+const Company_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Company"));
 const ServiceValidator_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Validators/ServiceValidator"));
 const BadRequestException_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Exceptions/BadRequestException"));
 class ServicesController {
@@ -60,7 +61,8 @@ class ServicesController {
                 .where('id', params.id)
                 .preload('emoluments')
                 .firstOrFail();
-            return response.status(200).send(item);
+            const company = await Company_1.default.findOrFail(authenticate.companies_id);
+            return response.status(200).send({ ...item.serialize(), issqnRate: company.issqn });
         }
         catch (error) {
             throw new BadRequestException_1.default('Bad Request', 404, 'serviço não encontrado');
@@ -123,12 +125,13 @@ class ServicesController {
             .firstOrFail();
         const valid = await Emolument_1.default.query()
             .where('companies_id', companiesId)
+            .where('type', 'ATO')
             .whereIn('id', emolumentIds)
             .select('id');
         const validIds = valid.map((e) => e.id);
         if (validIds.length !== emolumentIds.length) {
             return response.unprocessableEntity({
-                message: 'Existem emoluments inválidos para esta empresa.',
+                message: 'Existem atos inválidos para esta empresa.',
             });
         }
         const payload = validIds.reduce((acc, id) => {
@@ -147,7 +150,7 @@ class ServicesController {
         if (normalizedMainEmolumentId !== null &&
             (!Number.isSafeInteger(normalizedMainEmolumentId) || !validIds.includes(normalizedMainEmolumentId))) {
             return response.unprocessableEntity({
-                message: 'O ato principal deve ser um emolumento vinculado ao serviço.',
+                message: 'O ato principal deve estar vinculado ao serviço.',
             });
         }
         await Database_1.default.transaction(async (trx) => {

@@ -18,6 +18,8 @@ Route_1.default.group(() => {
     Route_1.default.post('/typebooks', 'TypebooksController.store');
     Route_1.default.patch('/typebooks/:id', 'TypebooksController.update');
     Route_1.default.delete('/typebooks/:id', 'TypebooksController.destroy');
+    Route_1.default.get('/companies/current/issqn', 'CompaniesController.currentIssqn').middleware('service_menu_permission:50');
+    Route_1.default.put('/companies/current/issqn', 'CompaniesController.updateCurrentIssqn').middleware('service_menu_permission:50');
     Route_1.default.get("/companies", 'CompaniesController.index');
     Route_1.default.get("/companies/:id", 'CompaniesController.show');
     Route_1.default.post("/companies", 'CompaniesController.store');

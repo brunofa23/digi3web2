@@ -38,6 +38,7 @@ class Company extends Orm_1.BaseModel {
             'phoneresponsable',
             'email',
             'status',
+            'issqn',
             'cloud',
             'use_device_control',
             'use_device_cookie_control',
@@ -163,6 +164,10 @@ __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Boolean)
 ], Company.prototype, "status", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], Company.prototype, "issqn", void 0);
 __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Number)

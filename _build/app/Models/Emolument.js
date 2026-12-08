@@ -46,6 +46,26 @@ __decorate([
 __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Object)
+], Emolument.prototype, "emolument_amount", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], Emolument.prototype, "recompe_amount", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], Emolument.prototype, "tfj_amount", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], Emolument.prototype, "issqn_amount", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Boolean)
+], Emolument.prototype, "stampable", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
 ], Emolument.prototype, "code", void 0);
 __decorate([
     (0, Orm_1.column)(),
