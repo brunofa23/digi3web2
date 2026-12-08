@@ -1,11 +1,43 @@
 // app/Controllers/Http/EmolumentsController.ts
 import type { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
-import { currencyConverter } from "App/Services/util"
 import Emolument from 'App/Models/Emolument'
+import Company from 'App/Models/Company'
 import EmolumentValidator from 'App/Validators/EmolumentValidator'
 import EmolumentUpdateValidator from 'App/Validators/EmolumentValidator'
+import BadRequestException from 'App/Exceptions/BadRequestException'
 
 export default class EmolumentsController {
+  private amountToCents(value?: string) {
+    const input = String(value ?? '0').replace(/\s/g, '')
+    const normalized = input.includes(',') ? input.replace(/\./g, '').replace(',', '.') : input
+    if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+      throw new BadRequestException('Informe valores monetários válidos para o ato.', 422, 'invalid_act_amount')
+    }
+    const cents = Math.round(Number(normalized) * 100)
+    if (!Number.isSafeInteger(cents) || cents > 9999999999) {
+      throw new BadRequestException('Valor do ato fora do limite permitido.', 422, 'invalid_act_amount')
+    }
+    return cents
+  }
+
+  private amounts(payload: any, rate: number, current?: Emolument) {
+    const emolument = this.amountToCents(payload.emolument_amount ?? current?.emolument_amount)
+    const recompe = this.amountToCents(payload.recompe_amount ?? current?.recompe_amount)
+    const tfj = this.amountToCents(payload.tfj_amount ?? current?.tfj_amount)
+    const issqn = Math.round(emolument * Math.round(rate * 100) / 10000)
+    const total = emolument + recompe + tfj + issqn
+    if (total > 9999999999) {
+      throw new BadRequestException('Total do ato fora do limite permitido.', 422, 'invalid_act_amount')
+    }
+    return {
+      emolument_amount: (emolument / 100).toFixed(2),
+      recompe_amount: (recompe / 100).toFixed(2),
+      tfj_amount: (tfj / 100).toFixed(2),
+      issqn_amount: (issqn / 100).toFixed(2),
+      price: (total / 100).toFixed(2),
+    }
+  }
+
   public async index({ auth, request, response }: HttpContextContract) {
     const authenticate = await auth.use('api').authenticate()
 
@@ -16,6 +48,7 @@ export default class EmolumentsController {
 
     const query = Emolument.query()
       .where('companies_id', authenticate.companies_id)
+      .where('type', 'ATO')
       .orderBy('name', 'asc')
 
     const inactive = request.input('inactive')
@@ -37,7 +70,8 @@ export default class EmolumentsController {
     }
 
     const data = await query.paginate(page, perPage)
-    return response.ok(data)
+    const company = await Company.findOrFail(authenticate.companies_id)
+    return response.ok({ ...data.serialize(), issqnRate: company.issqn })
   }
 
   public async show({ auth, params, response }: HttpContextContract) {
@@ -56,18 +90,23 @@ export default class EmolumentsController {
 
     // valida payload, mas não confia no companiesId do client
     const payload = await request.validate(EmolumentValidator)
+    const company = await Company.findOrFail(authenticate.companies_id)
+    if (company.issqn === null) {
+      throw new BadRequestException('Configure a alíquota ISSQN no cadastro da empresa.', 422, 'company_issqn_missing')
+    }
 
     const item = await Emolument.create({
       companiesId: authenticate.companies_id, // força empresa da sessão
       name: payload.name,
       description: payload.description ?? null,
-      price:await currencyConverter(payload.price),// !== undefined ? payload.price.toFixed(2) : null,
+      ...this.amounts(payload, Number(company.issqn)),
       code: payload.code ?? null,
-      type: payload.type,
+      type: 'ATO',
       inactive: payload.inactive,
       transfer_of_found: payload.transfer_of_found ?? false,
       price_released: payload.price_released ?? false,
-      arquivamento: payload.arquivamento ?? false
+      arquivamento: payload.arquivamento ?? false,
+      stampable: payload.stampable ?? true,
     })
 
     return response.created(item)
@@ -78,9 +117,14 @@ export default class EmolumentsController {
 
 
     const payload = await request.validate(EmolumentUpdateValidator)
+    const company = await Company.findOrFail(authenticate.companies_id)
+    if (company.issqn === null) {
+      throw new BadRequestException('Configure a alíquota ISSQN no cadastro da empresa.', 422, 'company_issqn_missing')
+    }
 
     const item = await Emolument.query()
     .where('companies_id', authenticate.companies_id)
+    .where('type', 'ATO')
     .where('id', params.id)
     .firstOrFail()
 
@@ -88,8 +132,8 @@ export default class EmolumentsController {
     const data = {
       ...payload,
       companiesId: undefined,
-      price: await currencyConverter(payload.price)
-      //price: payload.price !== undefined ? payload.price.toFixed(2) : undefined,
+      ...this.amounts(payload, Number(company.issqn), item),
+      type: 'ATO',
     }
 
     item.merge(data)

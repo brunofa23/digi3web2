@@ -21,6 +21,8 @@ Route.group(() => {
 
 
   //COMPANIES
+  Route.get('/companies/current/issqn', 'CompaniesController.currentIssqn').middleware('service_menu_permission:50')
+  Route.put('/companies/current/issqn', 'CompaniesController.updateCurrentIssqn').middleware('service_menu_permission:50')
   Route.get("/companies", 'CompaniesController.index')
   Route.get("/companies/:id", 'CompaniesController.show')
   Route.post("/companies", 'CompaniesController.store')//.middleware('company_permission:post')

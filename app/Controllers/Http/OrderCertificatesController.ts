@@ -172,7 +172,8 @@ export default class OrderCertificatesController {
       (mandateType === 2 && ![1, 2, 3].includes(rectificationType ?? 0)) ||
       String(data.applicantName).trim().length > 100 || whatsappRaw.length > 20 ||
       String(data.applicantPhone ?? '').length > 20 || String(data.applicantEmail ?? '').length > 100 ||
-      String(data.registeredData ?? '').length > 255 || String(data.registeredCity ?? '').length > 100 ||
+      String(data.registeredData ?? '').length > 255 || String(data.registeredName2 ?? '').length > 255 ||
+      String(data.registeredCity ?? '').length > 100 ||
       String(data.obs ?? '').length > 500 ||
       ['bookNumber', 'sheetNumber', 'termNumber'].some((field) => data[field] !== null && data[field] !== undefined && data[field] !== '' && (!Number.isInteger(Number(data[field])) || Number(data[field]) < 0))) {
       throw new Error('Mandado: dados inválidos ou acima do limite permitido')
@@ -192,6 +193,7 @@ export default class OrderCertificatesController {
       applicantWhatsapp: whatsapp || null,
       applicantPhone: data.applicantPhone || null, applicantEmail: data.applicantEmail || null,
       registeredData: data.registeredData || null, registeredCity: data.registeredCity || null,
+      registeredName2: data.registeredName2 === undefined ? certificate.registeredName2 : data.registeredName2 || null,
       bookNumber: this.toNumber(data.bookNumber), sheetNumber: this.toNumber(data.sheetNumber),
       termNumber: this.toNumber(data.termNumber), obs: data.obs || null,
       statusForm: data.statusForm || 'draft', inactive: this.toBoolean(data.inactive),
@@ -206,7 +208,7 @@ export default class OrderCertificatesController {
     const destinationOffice = String(data.destinationOffice ?? '').trim()
     const originObs = String(data.originObs ?? '').trim()
     const destinationObs = String(data.destinationObs ?? '').trim()
-    if (!registeredName || !originOffice || !destinationOffice ||
+    if (!registeredName || !destinationOffice ||
       registeredName.length > 255 || originOffice.length > 255 || destinationOffice.length > 255 ||
       originObs.length > 500 || destinationObs.length > 500 ||
       ![1, 2].includes(Number(data.serviceType)) ||
@@ -223,8 +225,10 @@ export default class OrderCertificatesController {
     certificate.merge({
       companiesId, usrId,
       registeredName, serviceType: Number(data.serviceType), deliveryType: Number(data.deliveryType),
-      communicationType: Number(data.communicationType), originOffice, destinationOffice,
-      originObs: originObs || null, destinationObs: destinationObs || null,
+      communicationType: Number(data.communicationType), destinationOffice,
+      originOffice: data.originOffice === undefined ? certificate.originOffice ?? '' : originOffice,
+      originObs: data.originObs === undefined ? certificate.originObs ?? null : originObs || null,
+      destinationObs: destinationObs || null,
       ...(!existingId ? { registrationDate: DateTime.now().setZone('America/Sao_Paulo') } : {}),
     })
     await certificate.save()

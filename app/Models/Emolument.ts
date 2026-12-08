@@ -34,6 +34,21 @@ export default class Emolument extends BaseModel {
   public price: string | null
 
   @column()
+  public emolument_amount: string | null
+
+  @column()
+  public recompe_amount: string | null
+
+  @column()
+  public tfj_amount: string | null
+
+  @column()
+  public issqn_amount: string | null
+
+  @column()
+  public stampable: boolean
+
+  @column()
   public code: string | null
 
   @column()

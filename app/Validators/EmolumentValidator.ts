@@ -9,18 +9,19 @@ export default class EmolumentValidator {
     // ]),
 
     name: schema.string({ trim: true }, [rules.maxLength(50)]),
-    description: schema.string.optional({ trim: true }),
+    description: schema.string.nullableAndOptional({ trim: true }),
 
-    // decimal(10,2)
-    price: schema.string.optional(),
+    emolument_amount: schema.string.optional(),
+    recompe_amount: schema.string.optional(),
+    tfj_amount: schema.string.optional(),
+    stampable: schema.boolean.optional(),
 
     inactive:schema.boolean.optional(),
     transfer_of_found: schema.boolean.optional(),
     price_released: schema.boolean.optional(),
     arquivamento: schema.boolean.optional(),
 
-    code: schema.string.optional({ trim: true }, [rules.maxLength(10)]),
-    type: schema.string({ trim: true }, [rules.maxLength(50)]),
+    code: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(10)]),
   })
 
   public messages = {
@@ -31,12 +32,6 @@ export default class EmolumentValidator {
     'name.required': 'Nome é obrigatório',
     'name.maxLength': 'Nome deve ter no máximo 50 caracteres',
 
-    'price.number': 'Preço inválido',
-    'price.range': 'Preço fora do intervalo permitido',
-
     'code.maxLength': 'Código deve ter no máximo 10 caracteres',
-
-    'type.required': 'Tipo é obrigatório',
-    'type.maxLength': 'Tipo deve ter no máximo 50 caracteres',
   }
 }

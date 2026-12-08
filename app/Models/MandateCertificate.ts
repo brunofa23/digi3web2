@@ -20,6 +20,7 @@ export default class MandateCertificate extends BaseModel {
   @column({ columnName: 'applicant_phone', serializeAs: 'applicantPhone' }) public applicantPhone: string | null
   @column({ columnName: 'applicant_email', serializeAs: 'applicantEmail' }) public applicantEmail: string | null
   @column({ columnName: 'registered_data', serializeAs: 'registeredData' }) public registeredData: string | null
+  @column({ columnName: 'registered_name_2', serializeAs: 'registeredName2' }) public registeredName2: string | null
   @column({ columnName: 'registered_city', serializeAs: 'registeredCity' }) public registeredCity: string | null
   @column({ columnName: 'book_number', serializeAs: 'bookNumber' }) public bookNumber: number | null
   @column({ columnName: 'sheet_number', serializeAs: 'sheetNumber' }) public sheetNumber: number | null
