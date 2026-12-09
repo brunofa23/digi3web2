@@ -459,8 +459,9 @@ class ReceiptsController {
                 throw new BadRequestException_1.default('Configure a alíquota ISSQN da empresa antes de alterar o emolumento.', 422, 'company_issqn_missing');
             }
             const issqn = saved && !emolumentChanged ? cents(saved.issqn_amount)
-                : issqnRate === null ? cents(source.issqn_amount)
-                    : Math.round(emolument * issqnRate / 10000);
+                : act.do_not_withhold_issqn ? 0
+                    : issqnRate === null ? cents(source.issqn_amount)
+                        : Math.round(emolument * issqnRate / 10000);
             const parts = [emolument, recompe, tfj, issqn];
             if (parts.some((part) => !Number.isSafeInteger(part) || part < 0) ||
                 parts.reduce((sum, part) => sum + part, 0) > 9999999999) {

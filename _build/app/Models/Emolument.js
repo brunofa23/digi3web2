@@ -62,6 +62,10 @@ __decorate([
 __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Boolean)
+], Emolument.prototype, "do_not_withhold_issqn", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Boolean)
 ], Emolument.prototype, "stampable", void 0);
 __decorate([
     (0, Orm_1.column)(),

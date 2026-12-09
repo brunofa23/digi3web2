@@ -25,7 +25,8 @@ class EmolumentsController {
         const emolument = this.amountToCents(payload.emolument_amount ?? current?.emolument_amount);
         const recompe = this.amountToCents(payload.recompe_amount ?? current?.recompe_amount);
         const tfj = this.amountToCents(payload.tfj_amount ?? current?.tfj_amount);
-        const issqn = Math.round(emolument * Math.round(rate * 100) / 10000);
+        const issqn = (payload.do_not_withhold_issqn ?? current?.do_not_withhold_issqn)
+            ? 0 : Math.round(emolument * Math.round(rate * 100) / 10000);
         const total = emolument + recompe + tfj + issqn;
         if (total > 9999999999) {
             throw new BadRequestException_1.default('Total do ato fora do limite permitido.', 422, 'invalid_act_amount');
@@ -95,6 +96,7 @@ class EmolumentsController {
             price_released: payload.price_released ?? false,
             arquivamento: payload.arquivamento ?? false,
             stampable: payload.stampable ?? true,
+            do_not_withhold_issqn: payload.do_not_withhold_issqn ?? false,
         });
         return response.created(item);
     }

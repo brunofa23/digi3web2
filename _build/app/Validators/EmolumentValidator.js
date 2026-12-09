@@ -10,6 +10,7 @@ class EmolumentValidator {
             recompe_amount: Validator_1.schema.string.optional(),
             tfj_amount: Validator_1.schema.string.optional(),
             stampable: Validator_1.schema.boolean.optional(),
+            do_not_withhold_issqn: Validator_1.schema.boolean.optional(),
             inactive: Validator_1.schema.boolean.optional(),
             transfer_of_found: Validator_1.schema.boolean.optional(),
             price_released: Validator_1.schema.boolean.optional(),
