@@ -46,6 +46,9 @@ export default class Emolument extends BaseModel {
   public issqn_amount: string | null
 
   @column()
+  public do_not_withhold_issqn: boolean
+
+  @column()
   public stampable: boolean
 
   @column()

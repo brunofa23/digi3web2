@@ -15,6 +15,7 @@ export default class EmolumentValidator {
     recompe_amount: schema.string.optional(),
     tfj_amount: schema.string.optional(),
     stampable: schema.boolean.optional(),
+    do_not_withhold_issqn: schema.boolean.optional(),
 
     inactive:schema.boolean.optional(),
     transfer_of_found: schema.boolean.optional(),
