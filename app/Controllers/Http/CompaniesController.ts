@@ -35,8 +35,8 @@ export default class CompaniesController {
   private async recalculateActIssqn(companyId: number, rate: number, trx: any) {
     await trx.rawQuery(
       `UPDATE emoluments
-       SET issqn_amount = ROUND(emolument_amount * ? / 100, 2),
-           price = emolument_amount + recompe_amount + tfj_amount + ROUND(emolument_amount * ? / 100, 2)
+       SET issqn_amount = IF(do_not_withhold_issqn, 0, ROUND(emolument_amount * ? / 100, 2)),
+           price = emolument_amount + recompe_amount + tfj_amount + IF(do_not_withhold_issqn, 0, ROUND(emolument_amount * ? / 100, 2))
        WHERE companies_id = ? AND type = 'ATO'`,
       [rate, rate, companyId]
     )
