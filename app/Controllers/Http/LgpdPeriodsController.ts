@@ -13,7 +13,7 @@ import AuditLogger from 'App/Services/Audit/AuditLogger'
 import { verifyPermission } from 'App/Services/util'
 import { DateTime } from 'luxon'
 
-const selectionCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY']
+const selectionCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY']
 
 export default class LgpdPeriodsController {
   private async context(auth: HttpContextContract['auth']) {
@@ -88,6 +88,7 @@ export default class LgpdPeriodsController {
       digital_document: schema.boolean.optional(),
       retention_type: schema.enum.optional(['PERMANENT', 'TEMPORARY', 'UNDEFINED']),
       sensitive_data_status: schema.enum.optional(['NOT_APPLICABLE', 'LEGAL_BASIS_IDENTIFIED', 'PENDING_REVIEW', 'POSSIBLE_IRREGULARITY']),
+      meeting_course: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(1000)]),
       notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
       parameter_ids: schema.array.optional().members(schema.number([rules.unsigned()])),
     }) })
@@ -96,6 +97,7 @@ export default class LgpdPeriodsController {
     const ids = body.parameter_ids === undefined ? undefined : [...new Set(body.parameter_ids)]
     if (ids?.length) {
       const permitted = await LgpdParameter.query().where('company_id', company.id).whereIn('category', selectionCategories).whereIn('id', ids)
+      if (permitted.filter(item => item.category === 'RISK_SCALE').length > 1) throw new BadRequest('Selecione apenas uma escala de risco por registro.', 422, 'lgpd_risk_scale_multiple')
       const previous = await LgpdEntryParameter.query().where('entry_id', entry.id).whereIn('parameter_id', ids)
       const previousIds = new Set(previous.map(item => item.parameter_id))
       if (permitted.length !== ids.length || permitted.some(item => !item.active && !previousIds.has(item.id))) {
@@ -109,6 +111,7 @@ export default class LgpdPeriodsController {
         ...(body.digital_document !== undefined ? { digital_document: body.digital_document } : {}),
         ...(body.retention_type !== undefined ? { retention_type: body.retention_type } : {}),
         ...(body.sensitive_data_status !== undefined ? { sensitive_data_status: body.sensitive_data_status } : {}),
+        ...(body.meeting_course !== undefined ? { meeting_course: body.meeting_course } : {}),
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
         status: 'COMPLETED', reviewed_by: null, reviewed_at: null,
       })
