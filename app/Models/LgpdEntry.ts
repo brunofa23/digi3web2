@@ -1,0 +1,30 @@
+import { DateTime } from 'luxon'
+import { BaseModel, column, hasMany, HasMany, belongsTo, BelongsTo } from '@ioc:Adonis/Lucid/Orm'
+import LgpdEntryParameter from './LgpdEntryParameter'
+import LgpdEntryEvent from './LgpdEntryEvent'
+import LgpdPeriod from './LgpdPeriod'
+
+export default class LgpdEntry extends BaseModel {
+  public static table = 'lgpd_entries'
+  @column({ isPrimary: true }) public id: number
+  @column() public period_id: number
+  @column() public participant_activity_id: number
+  @column() public participant_name: string
+  @column() public participant_type: string
+  @column() public activity_name: string
+  @column() public job_role_name: string | null
+  @column() public department_name: string | null
+  @column() public physical_document: boolean
+  @column() public digital_document: boolean
+  @column() public retention_type: string
+  @column() public sensitive_data_status: string
+  @column() public notes: string | null
+  @column() public status: string
+  @column() public reviewed_by: number | null
+  @column.dateTime() public reviewed_at: DateTime | null
+  @column.dateTime({ autoCreate: true }) public createdAt: DateTime
+  @column.dateTime({ autoCreate: true, autoUpdate: true }) public updatedAt: DateTime
+  @hasMany(() => LgpdEntryParameter, { foreignKey: 'entry_id' }) public parameters: HasMany<typeof LgpdEntryParameter>
+  @hasMany(() => LgpdEntryEvent, { foreignKey: 'entry_id' }) public events: HasMany<typeof LgpdEntryEvent>
+  @belongsTo(() => LgpdPeriod, { foreignKey: 'period_id' }) public period: BelongsTo<typeof LgpdPeriod>
+}
