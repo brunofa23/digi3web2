@@ -21,6 +21,15 @@ Route.group(() => {
 
 
   //COMPANIES
+  // LGPD: cada ação valida permissão, habilitação e empresa no controller.
+  Route.get('/lgpd/settings', 'LgpdController.settings')
+  Route.put('/lgpd/settings', 'LgpdController.saveSettings')
+  Route.get('/lgpd/users', 'LgpdController.users')
+  Route.get('/lgpd/employees', 'LgpdController.employees')
+  Route.get('/lgpd/:resource', 'LgpdController.index')
+  Route.post('/lgpd/:resource', 'LgpdController.store')
+  Route.patch('/lgpd/:resource/:id', 'LgpdController.update')
+
   Route.get('/companies/current/issqn', 'CompaniesController.currentIssqn').middleware('service_menu_permission:50')
   Route.put('/companies/current/issqn', 'CompaniesController.updateCurrentIssqn').middleware('service_menu_permission:50')
   Route.get("/companies", 'CompaniesController.index')
