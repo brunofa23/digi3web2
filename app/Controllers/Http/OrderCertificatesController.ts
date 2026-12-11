@@ -1237,15 +1237,14 @@ export default class OrderCertificatesController {
       })
     }
 
-    // 🔍 Filtro por data do RECEIPT (created_at da tabela receipts)
+    // 🔍 Filtro pela data de recebimento financeiro do recibo.
     if (dateStartReceipt || dateEndReceipt) {
       query.whereHas('receipt', (r) => {
-        if (dateStartReceipt) {
-          r.where('created_at', '>=', dateStartReceipt)
-        }
-        if (dateEndReceipt) {
-          r.where('created_at', '<=', dateEndReceipt)
-        }
+        r.whereHas('payments', (payment) => {
+          payment.whereNull('canceled_at').whereNotNull('received_at')
+          if (dateStartReceipt) payment.where('received_at', '>=', dateStartReceipt)
+          if (dateEndReceipt) payment.where('received_at', '<=', dateEndReceipt)
+        })
       })
     }
 
