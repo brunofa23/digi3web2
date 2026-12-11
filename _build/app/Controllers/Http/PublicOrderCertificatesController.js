@@ -1100,25 +1100,31 @@ class PublicOrderCertificatesController {
             const groom = {
                 ...parsedMarriage?.groom,
                 cpf: this.normalizeCpf(parsedMarriage?.groom?.cpf),
+                dateBirth: parsedMarriage?.groom?.dateBirth || undefined,
+                gender: parsedMarriage?.groom?.gender || undefined,
+                email: parsedMarriage?.groom?.email || undefined,
             };
             const bride = {
                 ...parsedMarriage?.bride,
                 cpf: this.normalizeCpf(parsedMarriage?.bride?.cpf),
+                dateBirth: parsedMarriage?.bride?.dateBirth || undefined,
+                gender: parsedMarriage?.bride?.gender || undefined,
+                email: parsedMarriage?.bride?.email || undefined,
             };
             await Validator_1.validator.validate({
                 schema: Validator_1.schema.create({
                     groom: Validator_1.schema.object().members({
                         name: Validator_1.schema.string({ trim: true }),
                         cpf: Validator_1.schema.string({ trim: true }, [Validator_1.rules.regex(/^\d{11}$/)]),
-                        dateBirth: Validator_1.schema.date({ format: 'yyyy-MM-dd' }),
-                        gender: Validator_1.schema.enum(['F', 'I', 'M', 'B', 'D']),
-                        email: Validator_1.schema.string({ trim: true }, [Validator_1.rules.email()]),
+                        dateBirth: Validator_1.schema.date.optional({ format: 'yyyy-MM-dd' }),
+                        gender: Validator_1.schema.enum.optional(['F', 'I', 'M', 'B', 'D']),
+                        email: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.email()]),
                     }),
                     bride: Validator_1.schema.object().members({
                         name: Validator_1.schema.string({ trim: true }),
                         cpf: Validator_1.schema.string({ trim: true }, [Validator_1.rules.regex(/^\d{11}$/)]),
-                        dateBirth: Validator_1.schema.date({ format: 'yyyy-MM-dd' }),
-                        gender: Validator_1.schema.enum(['F', 'I', 'M', 'B', 'D']),
+                        dateBirth: Validator_1.schema.date.optional({ format: 'yyyy-MM-dd' }),
+                        gender: Validator_1.schema.enum.optional(['F', 'I', 'M', 'B', 'D']),
                         email: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.email()]),
                     }),
                 }),
@@ -1127,15 +1133,10 @@ class PublicOrderCertificatesController {
                     'groom.name.required': 'Nome do primeiro contraente é obrigatório',
                     'groom.cpf.required': 'CPF do primeiro contraente é obrigatório',
                     'groom.cpf.regex': 'CPF do primeiro contraente inválido',
-                    'groom.dateBirth.required': 'Data de nascimento do primeiro contraente é obrigatória',
-                    'groom.gender.required': 'Sexo do primeiro contraente é obrigatório',
-                    'groom.email.required': 'E-mail do primeiro contraente é obrigatório',
                     'groom.email.email': 'E-mail do primeiro contraente inválido',
                     'bride.name.required': 'Nome do segundo contraente é obrigatório',
                     'bride.cpf.required': 'CPF do segundo contraente é obrigatório',
                     'bride.cpf.regex': 'CPF do segundo contraente inválido',
-                    'bride.dateBirth.required': 'Data de nascimento do segundo contraente é obrigatória',
-                    'bride.gender.required': 'Sexo do segundo contraente é obrigatório',
                     'bride.email.email': 'E-mail do segundo contraente inválido',
                 },
             });

@@ -1009,12 +1009,10 @@ class OrderCertificatesController {
         }
         if (dateStartReceipt || dateEndReceipt) {
             query.whereHas('receipt', (r) => {
-                if (dateStartReceipt) {
-                    r.where('created_at', '>=', dateStartReceipt);
-                }
-                if (dateEndReceipt) {
-                    r.where('created_at', '<=', dateEndReceipt);
-                }
+                if (dateStartReceipt)
+                    r.where('financial_finalized_at', '>=', dateStartReceipt);
+                if (dateEndReceipt)
+                    r.where('financial_finalized_at', '<=', dateEndReceipt);
             });
         }
         if (dateStartProtocol || dateEndProtocol) {
@@ -1310,6 +1308,7 @@ class OrderCertificatesController {
                 'security_sheet',
                 'habilitation_proccess',
                 'status',
+                'financial_finalized_at',
                 'created_at',
             ])
                 .preload('tributation', (q) => q.select(['id', 'description']))

@@ -17,6 +17,7 @@ const BadRequestException_1 = __importDefault(global[Symbol.for('ioc.use')]("App
 const luxon_1 = require("luxon");
 const OrderCertificate_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/OrderCertificate"));
 const ReceiptPayment_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/ReceiptPayment"));
+const ReceiptCashEntry_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/ReceiptCashEntry"));
 const SpedyServiceInvoice_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/SpedyServiceInvoice"));
 const User_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/User"));
 const Groupxpermission_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Groupxpermission"));
@@ -583,6 +584,23 @@ class ReceiptsController {
                     throw new BadRequestException_1.default('Data de finalização inválida.', 400, 'receipt_finalized_at_invalid');
                 }
                 receiptData.financialFinalizedAt = finalizedAt;
+                const receivedPayments = await ReceiptPayment_1.default.query({ client: trx })
+                    .where('receipt_id', receipt.id).whereNull('canceled_at').whereNotNull('received_at')
+                    .orderBy('received_at', 'desc').limit(2);
+                const previousReceivedAt = receivedPayments[1]?.receivedAt;
+                if (previousReceivedAt && finalizedAt.toMillis() < previousReceivedAt.toMillis()) {
+                    throw new BadRequestException_1.default('A data do recebimento não pode ser anterior aos demais recebimentos do recibo.', 400, 'receipt_finalized_at_before_payments');
+                }
+                if (receivedPayments[0]) {
+                    receivedPayments[0].receivedAt = finalizedAt;
+                    await receivedPayments[0].save();
+                    const cashEntry = await ReceiptCashEntry_1.default.query({ client: trx })
+                        .where('receipt_payment_id', receivedPayments[0].id).first();
+                    if (cashEntry) {
+                        cashEntry.receivedAt = finalizedAt;
+                        await cashEntry.save();
+                    }
+                }
             }
             if (receiptData.orderCertificateId !== receipt.orderCertificateId) {
                 throw new BadRequestException_1.default('A certidão do recibo não pode ser alterada.', 409, 'receipt_order_change');
