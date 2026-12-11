@@ -37,7 +37,7 @@ export default class LgpdPeriodsController {
 
   public async index({ auth, response }: HttpContextContract) {
     const { company } = await this.context(auth)
-    return response.ok(await LgpdPeriod.query().where('company_id', company.id).orderBy('year', 'desc').orderBy('month', 'desc').limit(120))
+    return response.ok(await LgpdPeriod.query().where('company_id', company.id).orderBy('year', 'desc').orderBy('month', 'desc'))
   }
 
   public async open(ctx: HttpContextContract) {
