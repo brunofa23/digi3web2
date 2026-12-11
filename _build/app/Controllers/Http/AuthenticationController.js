@@ -99,7 +99,7 @@ class AuthenticationController {
         const user = await User_1.default
             .query()
             .preload('company', query => {
-            query.select('id', 'name', 'shortname', 'foldername', 'cloud', 'responsablename', 'status', 'use_device_control', 'use_device_cookie_control', 'module_order_certificates');
+            query.select('id', 'name', 'shortname', 'foldername', 'cloud', 'responsablename', 'status', 'use_device_control', 'use_device_cookie_control', 'module_lgpd', 'module_order_certificates');
         })
             .preload('usergroup', query => {
             query.preload('groupxpermission', query => {
@@ -352,7 +352,7 @@ class AuthenticationController {
             const user = await User_1.default
                 .query()
                 .preload('company', query => {
-                query.select('id', 'name', 'shortname', 'foldername', 'cloud', 'responsablename', 'status', 'use_device_control', 'use_device_cookie_control');
+                query.select('id', 'name', 'shortname', 'foldername', 'cloud', 'responsablename', 'status', 'use_device_control', 'use_device_cookie_control', 'module_lgpd');
             })
                 .preload('usergroup', query => {
                 query.preload('groupxpermission', query => {

@@ -579,6 +579,9 @@ class ReceiptsController {
             console.log(payload);
             const { items, imageTypebookId, imageBook, imageSheet, imageSide, imageIndexbook, imageTerm, financialFinalizedAt: finalizedAtInput, ...receiptData } = payload;
             if (finalizedAtInput !== undefined) {
+                if (!receipt.financialFinalizedAt) {
+                    throw new BadRequestException_1.default('A data do recebimento só pode ser alterada após a finalização.', 409, 'receipt_not_finalized');
+                }
                 const finalizedAt = luxon_1.DateTime.fromISO(finalizedAtInput, { setZone: true });
                 if (!finalizedAt.isValid) {
                     throw new BadRequestException_1.default('Data de finalização inválida.', 400, 'receipt_finalized_at_invalid');
