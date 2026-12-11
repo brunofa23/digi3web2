@@ -138,6 +138,7 @@ export default class AuthenticationController {
           'status',
           'use_device_control',
           'use_device_cookie_control',
+          'module_lgpd',
           'module_order_certificates'
         )
       })
@@ -458,7 +459,8 @@ export default class AuthenticationController {
             'responsablename',
             'status',
             'use_device_control',
-            'use_device_cookie_control'
+            'use_device_cookie_control',
+            'module_lgpd'
           )
         })
         .preload('usergroup', query => {

@@ -90,29 +90,20 @@ export default class ReceiptPaymentsController {
   public async cash({ auth, request, response }: HttpContextContract) {
     const user = await auth.use('api').authenticate()
     await this.ensureReceivablesPermission(user)
-    const totalQuery = ReceiptCashEntry.query().where('companies_id', user.companies_id)
-      .whereHas('receiptPayment', (payment) => payment.whereNull('canceled_at'))
-    const query = ReceiptCashEntry.query()
+    const query = Receipt.query()
       .where('companies_id', user.companies_id)
-      .whereHas('receiptPayment', (payment) => payment.whereNull('canceled_at'))
-      .preload('receiptPayment', (payment) => {
-        payment.preload('receipt').preload('paymentMethod')
-      })
-      .orderBy('received_at', 'desc')
+      .whereNotNull('financial_finalized_at')
+      .whereHas('payments', (payment) => payment.whereNull('canceled_at'))
+      .preload('payments', (payment) => payment.whereNull('canceled_at').preload('paymentMethod'))
+      .orderBy('financial_finalized_at', 'desc')
     const preAttendanceIds = String(request.input('preAttendanceIds', ''))
       .split(',').map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
     if (preAttendanceIds.length) {
-      query.whereHas('receiptPayment', (payment) => payment.whereHas('receipt', (receipt) =>
-        receipt.whereHas('orderCertificate', (order) => order.whereIn('book_id', preAttendanceIds))
-      ))
-      totalQuery.whereHas('receiptPayment', (payment) => payment.whereHas('receipt', (receipt) =>
-        receipt.whereHas('orderCertificate', (order) => order.whereIn('book_id', preAttendanceIds))
-      ))
+      query.whereHas('orderCertificate', (order) => order.whereIn('book_id', preAttendanceIds))
     }
     const paymentMethodId = Number(request.input('paymentMethodId'))
     if (Number.isInteger(paymentMethodId) && paymentMethodId > 0) {
-      query.whereHas('receiptPayment', (payment) => payment.where('fin_paymentmethod_id', paymentMethodId))
-      totalQuery.whereHas('receiptPayment', (payment) => payment.where('fin_paymentmethod_id', paymentMethodId))
+      query.whereHas('payments', (payment) => payment.whereNull('canceled_at').where('fin_paymentmethod_id', paymentMethodId))
     }
     const date = request.input('date')
     const receivedAtRange = date
@@ -122,18 +113,20 @@ export default class ReceiptPaymentsController {
           return { start: day.startOf('day').toSQL(), end: day.plus({ days: 1 }).startOf('day').toSQL() }
         })()
       : getReceivedAtRange(request.input('dateFrom'), request.input('dateTo'))
-    if (receivedAtRange.start) {
-      query.where('received_at', '>=', receivedAtRange.start)
-      totalQuery.where('received_at', '>=', receivedAtRange.start)
-    }
-    if (receivedAtRange.end) {
-      query.where('received_at', '<', receivedAtRange.end)
-      totalQuery.where('received_at', '<', receivedAtRange.end)
-    }
+    if (receivedAtRange.start) query.where('financial_finalized_at', '>=', receivedAtRange.start)
+    if (receivedAtRange.end) query.where('financial_finalized_at', '<', receivedAtRange.end)
     const page = Math.max(1, Number(request.input('page', 1)) || 1)
     const perPage = Math.min(100, Math.max(1, Number(request.input('perPage', 50)) || 50))
-    const total = await totalQuery.sum('amount as total').first()
     const result = await query.paginate(page, perPage)
+    const totalQuery = ReceiptPayment.query().where('companies_id', user.companies_id).whereNull('canceled_at')
+      .whereHas('receipt', (receipt) => {
+        receipt.whereNotNull('financial_finalized_at')
+        if (receivedAtRange.start) receipt.where('financial_finalized_at', '>=', receivedAtRange.start)
+        if (receivedAtRange.end) receipt.where('financial_finalized_at', '<', receivedAtRange.end)
+        if (preAttendanceIds.length) receipt.whereHas('orderCertificate', (order) => order.whereIn('book_id', preAttendanceIds))
+      })
+    if (Number.isInteger(paymentMethodId) && paymentMethodId > 0) totalQuery.where('fin_paymentmethod_id', paymentMethodId)
+    const total = await totalQuery.sum('amount as total').first()
     return response.ok({ ...result.serialize(), totalAmount: Number(total?.$extras.total ?? 0) })
   }
 

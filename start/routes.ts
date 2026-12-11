@@ -21,6 +21,24 @@ Route.group(() => {
 
 
   //COMPANIES
+  // LGPD: cada ação valida permissão, habilitação e empresa no controller.
+  Route.get('/lgpd/settings', 'LgpdController.settings')
+  Route.put('/lgpd/settings', 'LgpdController.saveSettings')
+  Route.get('/lgpd/users', 'LgpdController.users')
+  Route.get('/lgpd/employees', 'LgpdController.employees')
+  Route.get('/lgpd/periods', 'LgpdPeriodsController.index')
+  Route.post('/lgpd/periods', 'LgpdPeriodsController.open')
+  Route.get('/lgpd/periods/:id/entries', 'LgpdPeriodsController.entries')
+  Route.post('/lgpd/periods/:id/import-participants', 'LgpdPeriodsController.importParticipants')
+  Route.post('/lgpd/periods/:id/copy-previous', 'LgpdPeriodsController.copyPrevious')
+  Route.patch('/lgpd/entries/:id', 'LgpdPeriodsController.updateEntry')
+  Route.post('/lgpd/entries/:id/review', 'LgpdPeriodsController.reviewEntry')
+  Route.post('/lgpd/entries/:id/events', 'LgpdPeriodsController.addEvent')
+  Route.delete('/lgpd/entries/:id/events/:eventId', 'LgpdPeriodsController.deleteEvent')
+  Route.get('/lgpd/:resource', 'LgpdController.index')
+  Route.post('/lgpd/:resource', 'LgpdController.store')
+  Route.patch('/lgpd/:resource/:id', 'LgpdController.update')
+
   Route.get('/companies/current/issqn', 'CompaniesController.currentIssqn').middleware('service_menu_permission:50')
   Route.put('/companies/current/issqn', 'CompaniesController.updateCurrentIssqn').middleware('service_menu_permission:50')
   Route.get("/companies", 'CompaniesController.index')

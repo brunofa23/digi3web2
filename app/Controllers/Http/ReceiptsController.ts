@@ -697,6 +697,9 @@ export default class ReceiptsController {
         financialFinalizedAt: finalizedAtInput, ...receiptData
       } = payload as any
       if (finalizedAtInput !== undefined) {
+        if (!receipt.financialFinalizedAt) {
+          throw new BadRequestException('A data do recebimento só pode ser alterada após a finalização.', 409, 'receipt_not_finalized')
+        }
         const finalizedAt = DateTime.fromISO(finalizedAtInput, { setZone: true })
         if (!finalizedAt.isValid) {
           throw new BadRequestException('Data de finalização inválida.', 400, 'receipt_finalized_at_invalid')
