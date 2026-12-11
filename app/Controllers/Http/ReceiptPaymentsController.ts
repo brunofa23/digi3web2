@@ -254,6 +254,8 @@ export default class ReceiptPaymentsController {
       payment.receivedAt = now
       payment.receivedBy = user.id
       await payment.save()
+      receipt.financialFinalizedAt = now
+      await receipt.save()
       await ReceiptCashEntry.create({
         companiesId: user.companies_id,
         receiptPaymentId: payment.id,
