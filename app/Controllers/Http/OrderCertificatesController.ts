@@ -1237,14 +1237,11 @@ export default class OrderCertificatesController {
       })
     }
 
-    // 🔍 Filtro pela data de recebimento financeiro do recibo.
+    // 🔍 Filtro pela data do recebimento exibida no recibo.
     if (dateStartReceipt || dateEndReceipt) {
       query.whereHas('receipt', (r) => {
-        r.whereHas('payments', (payment) => {
-          payment.whereNull('canceled_at').whereNotNull('received_at')
-          if (dateStartReceipt) payment.where('received_at', '>=', dateStartReceipt)
-          if (dateEndReceipt) payment.where('received_at', '<=', dateEndReceipt)
-        })
+        if (dateStartReceipt) r.where('financial_finalized_at', '>=', dateStartReceipt)
+        if (dateEndReceipt) r.where('financial_finalized_at', '<=', dateEndReceipt)
       })
     }
 
@@ -1580,6 +1577,7 @@ export default class OrderCertificatesController {
           'security_sheet',
           'habilitation_proccess',
           'status',
+          'financial_finalized_at',
           'created_at',
         ])
         .preload('tributation', (q) => q.select(['id', 'description']))
