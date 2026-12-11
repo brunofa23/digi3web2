@@ -1237,15 +1237,11 @@ export default class OrderCertificatesController {
       })
     }
 
-    // 🔍 Filtro por data do RECEIPT (created_at da tabela receipts)
+    // 🔍 Filtro pela data do recebimento exibida no recibo.
     if (dateStartReceipt || dateEndReceipt) {
       query.whereHas('receipt', (r) => {
-        if (dateStartReceipt) {
-          r.where('created_at', '>=', dateStartReceipt)
-        }
-        if (dateEndReceipt) {
-          r.where('created_at', '<=', dateEndReceipt)
-        }
+        if (dateStartReceipt) r.where('financial_finalized_at', '>=', dateStartReceipt)
+        if (dateEndReceipt) r.where('financial_finalized_at', '<=', dateEndReceipt)
       })
     }
 
@@ -1581,6 +1577,7 @@ export default class OrderCertificatesController {
           'security_sheet',
           'habilitation_proccess',
           'status',
+          'financial_finalized_at',
           'created_at',
         ])
         .preload('tributation', (q) => q.select(['id', 'description']))

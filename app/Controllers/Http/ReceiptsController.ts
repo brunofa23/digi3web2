@@ -14,6 +14,7 @@ import BadRequestException from 'App/Exceptions/BadRequestException'
 import { DateTime } from 'luxon'
 import OrderCertificate from 'App/Models/OrderCertificate'
 import ReceiptPayment from 'App/Models/ReceiptPayment'
+import ReceiptCashEntry from 'App/Models/ReceiptCashEntry'
 import SpedyServiceInvoice from 'App/Models/SpedyServiceInvoice'
 import User from 'App/Models/User'
 import Groupxpermission from 'App/Models/Groupxpermission'
@@ -701,6 +702,23 @@ export default class ReceiptsController {
           throw new BadRequestException('Data de finalização inválida.', 400, 'receipt_finalized_at_invalid')
         }
         receiptData.financialFinalizedAt = finalizedAt
+        const receivedPayments = await ReceiptPayment.query({ client: trx })
+          .where('receipt_id', receipt.id).whereNull('canceled_at').whereNotNull('received_at')
+          .orderBy('received_at', 'desc').limit(2)
+        const previousReceivedAt = receivedPayments[1]?.receivedAt
+        if (previousReceivedAt && finalizedAt.toMillis() < previousReceivedAt.toMillis()) {
+          throw new BadRequestException('A data do recebimento não pode ser anterior aos demais recebimentos do recibo.', 400, 'receipt_finalized_at_before_payments')
+        }
+        if (receivedPayments[0]) {
+          receivedPayments[0].receivedAt = finalizedAt
+          await receivedPayments[0].save()
+          const cashEntry = await ReceiptCashEntry.query({ client: trx })
+            .where('receipt_payment_id', receivedPayments[0].id).first()
+          if (cashEntry) {
+            cashEntry.receivedAt = finalizedAt
+            await cashEntry.save()
+          }
+        }
       }
       if (receiptData.orderCertificateId !== receipt.orderCertificateId) {
         throw new BadRequestException('A certidão do recibo não pode ser alterada.', 409, 'receipt_order_change')
