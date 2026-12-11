@@ -8,7 +8,7 @@ import LgpdParameter from 'App/Models/LgpdParameter'
 import LgpdParticipantActivity from 'App/Models/LgpdParticipantActivity'
 import LgpdEntryParameter from 'App/Models/LgpdEntryParameter'
 
-const copyCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY']
+const copyCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING']
 
 export default class LgpdPeriodService {
   public static async importParticipants(period: LgpdPeriod, trx: any) {

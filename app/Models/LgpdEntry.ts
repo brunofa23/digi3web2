@@ -19,6 +19,11 @@ export default class LgpdEntry extends BaseModel {
   @column() public retention_type: string
   @column() public sensitive_data_status: string
   @column() public meeting_course: string | null
+  @column() public legal_supplier_notes: string | null
+  @column() public monitoring_notes: string | null
+  @column() public incident_prevention_notes: string | null
+  @column() public data_protection_notes: string | null
+  @column() public security_notes: string | null
   @column() public notes: string | null
   @column() public status: string
   @column() public reviewed_by: number | null

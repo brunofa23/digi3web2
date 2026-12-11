@@ -13,7 +13,7 @@ import AuditLogger from 'App/Services/Audit/AuditLogger'
 import { verifyPermission } from 'App/Services/util'
 import { DateTime } from 'luxon'
 
-const selectionCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY']
+const selectionCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING']
 
 export default class LgpdPeriodsController {
   private async context(auth: HttpContextContract['auth']) {
@@ -89,6 +89,11 @@ export default class LgpdPeriodsController {
       retention_type: schema.enum.optional(['PERMANENT', 'TEMPORARY', 'UNDEFINED']),
       sensitive_data_status: schema.enum.optional(['NOT_APPLICABLE', 'LEGAL_BASIS_IDENTIFIED', 'PENDING_REVIEW', 'POSSIBLE_IRREGULARITY']),
       meeting_course: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(1000)]),
+      legal_supplier_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
+      monitoring_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
+      incident_prevention_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
+      data_protection_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
+      security_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
       notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
       parameter_ids: schema.array.optional().members(schema.number([rules.unsigned()])),
     }) })
@@ -112,6 +117,11 @@ export default class LgpdPeriodsController {
         ...(body.retention_type !== undefined ? { retention_type: body.retention_type } : {}),
         ...(body.sensitive_data_status !== undefined ? { sensitive_data_status: body.sensitive_data_status } : {}),
         ...(body.meeting_course !== undefined ? { meeting_course: body.meeting_course } : {}),
+        ...(body.legal_supplier_notes !== undefined ? { legal_supplier_notes: body.legal_supplier_notes } : {}),
+        ...(body.monitoring_notes !== undefined ? { monitoring_notes: body.monitoring_notes } : {}),
+        ...(body.incident_prevention_notes !== undefined ? { incident_prevention_notes: body.incident_prevention_notes } : {}),
+        ...(body.data_protection_notes !== undefined ? { data_protection_notes: body.data_protection_notes } : {}),
+        ...(body.security_notes !== undefined ? { security_notes: body.security_notes } : {}),
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
         status: 'COMPLETED', reviewed_by: null, reviewed_at: null,
       })

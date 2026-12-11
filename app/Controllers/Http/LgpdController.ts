@@ -13,7 +13,7 @@ import LgpdParticipantActivity from 'App/Models/LgpdParticipantActivity'
 import { verifyPermission } from 'App/Services/util'
 import AuditLogger from 'App/Services/Audit/AuditLogger'
 
-const categories = ['JOB_ROLE', 'DEPARTMENT', 'SERVICE', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'PROCESSING_TYPE', 'RISK_SCALE']
+const categories = ['JOB_ROLE', 'DEPARTMENT', 'SERVICE', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING', 'PROCESSING_TYPE', 'RISK_SCALE']
 const legalBases = ['CONSENT', 'LEGAL_OBLIGATION', 'PUBLIC_POLICY', 'RESEARCH', 'CONTRACT', 'LEGAL_CLAIMS', 'LIFE_PROTECTION', 'HEALTH_PROTECTION', 'LEGITIMATE_INTEREST', 'CREDIT_PROTECTION']
 const sensitiveBases = ['CONSENT', 'LEGAL_OBLIGATION', 'PUBLIC_POLICY', 'RESEARCH', 'LEGAL_CLAIMS', 'LIFE_PROTECTION', 'HEALTH_PROTECTION', 'FRAUD_PREVENTION']
 const models = { dpos: LgpdDpo, parameters: LgpdParameter, participants: LgpdParticipant, activities: LgpdActivity, links: LgpdParticipantActivity }
