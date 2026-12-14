@@ -440,8 +440,10 @@ export default class OrderCertificatesController {
 
     let person: Person
     if (personId) {
-      // ✅ garante update no registro certo dentro da trx
-      person = await Person.findOrFail(personId, { client: trx })
+      person = await Person.query({ client: trx })
+        .where('companies_id', companiesId)
+        .where('id', personId)
+        .firstOrFail()
     } else {
       const existingByCpf = cpf?.length === 11
         ? await Person.query({ client: trx })

@@ -19,13 +19,58 @@ const loaded = { exports: {} }
 new Function('require', 'module', 'exports', compiled)((name) => {
   if (name === 'luxon') return require(name)
   if (name === 'App/Models/Person') return {
-    query() { return { where() { return this }, async first() { return person } } },
+    query() {
+      const filters = {}
+      return {
+        where(field, value) { filters[field] = value; return this },
+        async first() { return person },
+        async firstOrFail() {
+          if (filters.id !== person.id || filters.companies_id !== 1) {
+            const error = new Error('Pessoa não encontrada')
+            error.code = 'E_ROW_NOT_FOUND'
+            throw error
+          }
+          return person
+        },
+      }
+    },
   }
   if (name.startsWith('App/') || name.startsWith('@ioc:')) return {}
   throw new Error(`Dependência não simulada: ${name}`)
 }, loaded, loaded.exports)
 const controller = new loaded.exports.default()
 const response = { badRequest() { throw new Error('JSON inválido') } }
+
+test('permite editar pessoa por ID da própria empresa', async () => {
+  const before = { ...person }
+  try {
+    const result = await controller.upsertPerson({ id: person.id, name: 'Pessoa atualizada' }, 1, {})
+    assert.equal(result, person)
+    assert.equal(person.name, 'Pessoa atualizada')
+    assert.equal(person.companiesId, 1)
+  } finally {
+    for (const field of Object.keys(person)) delete person[field]
+    Object.assign(person, before)
+  }
+})
+
+test('rejeita ID de pessoa de outra empresa sem alterar o cadastro', async () => {
+  const before = { ...person }
+  await assert.rejects(
+    controller.upsertPerson({ id: person.id, name: 'Alteração indevida' }, 2, {}),
+    { code: 'E_ROW_NOT_FOUND' }
+  )
+  assert.deepEqual(person, before)
+})
+
+test('rejeita ID inexistente sem criar ou alterar pessoa', async () => {
+  const before = { ...person }
+  await assert.rejects(
+    controller.upsertPerson({ id: 999, name: 'Pessoa inexistente' }, 1, {}),
+    { code: 'E_ROW_NOT_FOUND' }
+  )
+  assert.deepEqual(person, before)
+})
 
 test('normaliza JSON multipart e objetos, preservando tipos, espaços internos e dados técnicos', () => {
   for (const serialize of [value => value, JSON.stringify]) {
