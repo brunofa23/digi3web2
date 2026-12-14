@@ -45,7 +45,7 @@ export default class PersonValidator {
     // Endereço
     zipCode: schema.string.optional({ trim: true }, [rules.maxLength(15)]),
     address: schema.string.optional({ trim: true }, [rules.maxLength(150)]),
-    streetNumber: schema.string.optional({ trim: true }, [rules.maxLength(5)]),
+    streetNumber: schema.string.optional({ trim: true }, [rules.maxLength(15)]),
     streetComplement: schema.string.optional({ trim: true }, [rules.maxLength(10)]),
     district: schema.string.optional({ trim: true }, [rules.maxLength(100)]),
     city: schema.string.optional({ trim: true }, [rules.maxLength(100)]),
