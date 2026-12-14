@@ -130,7 +130,7 @@ class OrderCertificatesController {
                 termNumber: row.termNumber == null || row.termNumber === '' ? null : Number(row.termNumber),
                 averbationDescriptionId: row.averbationDescriptionId == null || row.averbationDescriptionId === '' ? null : Number(row.averbationDescriptionId),
                 documentTypeBookId: row.documentTypeBookId == null || row.documentTypeBookId === '' ? null : Number(row.documentTypeBookId),
-                labelText: row.labelText == null ? null : String(row.labelText),
+                labelText: row.labelText == null ? null : String(row.labelText).replace(/[^\S\r\n]+$/u, ''),
             }, { client: trx });
         }
     }
@@ -258,11 +258,88 @@ class OrderCertificatesController {
             return v !== 0;
         return ['true', '1', 'on', 'yes', 'sim'].includes(String(v).trim().toLowerCase());
     }
+    normalizeCertificateText(data, fieldName) {
+        if (!data || typeof data !== 'object' || Array.isArray(data))
+            return data;
+        const textFields = {
+            marriedCertificate: [
+                'type', 'obs', 'churchName', 'churchCity', 'maritalRegime', 'registryOfficePrenup',
+                'addresRegistryOfficePrenup', 'cerimonyLocation', 'otherCerimonyLocation', 'nameFormerSpouse',
+                'nameFormerSpouse2',
+            ],
+            secondcopyCertificate: [
+                'city1', 'term1', 'city2', 'obs',
+            ],
+            mandateCertificate: [
+                'applicantName', 'applicantCpf', 'applicantWhatsapp', 'applicantPhone', 'applicantEmail',
+                'registeredData', 'registeredCity', 'registeredName2', 'obs',
+            ],
+            communicationCertificate: [
+                'registeredName', 'originOffice', 'destinationOffice', 'originObs', 'destinationObs',
+            ],
+            bornCertificate: [
+                'supposedFatherBirthState', 'supposedFatherBirthCity', 'supposedFatherResidenceSubdistrict',
+                'dnvNumber', 'dnvMissingReason',
+                'naturalnessState', 'naturalnessCity', 'occurrenceLocationType', 'occurrencePlace',
+                'occurrenceZipCode', 'occurrenceAddress', 'occurrenceStreetNumber', 'occurrenceDistrict',
+                'occurrenceCountry', 'occurrenceState', 'occurrenceCity', 'occurrenceSubdistrict',
+                'filiation1BirthState', 'filiation1BirthCity', 'filiation1BirthPlace',
+                'filiation1ResidenceCountry', 'filiation1ResidenceSubdistrict', 'filiation2BirthState',
+                'filiation2BirthCity', 'filiation2BirthPlace', 'filiation2ResidenceCountry',
+                'filiation2ResidenceSubdistrict', 'grandfatherFiliation1', 'grandmotherFiliation1',
+                'grandfatherFiliation2', 'grandmotherFiliation2', 'declarantType', 'declarantBirthState',
+                'declarantBirthCity', 'declarantResidenceCountry', 'declarantResidenceSubdistrict',
+                'electronicAddress', 'phone', 'obs',
+            ],
+            deathCertificate: [
+                'deathDeclarationNumber', 'naturalnessState', 'naturalnessCity', 'ageType', 'maritalStatus',
+                'race', 'formerSpouseName', 'formerSpouseTermNumber', 'formerSpouseRegistryOffice',
+                'occurrenceLocationType', 'occurrenceZipCode', 'occurrenceAddress', 'occurrenceStreetNumber',
+                'occurrenceDistrict', 'occurrenceCountry', 'occurrenceState', 'occurrenceCity',
+                'occurrenceSubdistrict', 'deceasedResidenceCountry', 'burialStatus', 'burialWitnesses',
+                'burialWitness1Name', 'burialWitness1DocumentType', 'burialWitness1DocumentNumber',
+                'burialWitness2Name', 'burialWitness2DocumentType', 'burialWitness2DocumentNumber',
+                'burialState', 'burialCity', 'burialPlace', 'burialDoctor', 'funeralHomeName',
+                'burialDoctorCrm', 'burialObservation', 'filiation1BirthState', 'filiation1BirthCity',
+                'filiation1ResidenceCountry', 'filiation2BirthState', 'filiation2BirthCity',
+                'filiation2ResidenceCountry', 'declarantType', 'declarantBirthState', 'declarantBirthCity',
+                'declarantResidenceCountry', 'electronicAddress', 'phone', 'obs',
+            ],
+        };
+        const personFields = [
+            'name', 'nameMarried', 'cpf', 'gender', 'maritalStatus', 'placeBirth', 'nationality',
+            'occupation', 'zipCode', 'address', 'streetNumber', 'streetComplement', 'district', 'city',
+            'state', 'documentType', 'documentNumber', 'phone', 'cellphone', 'email', 'mother', 'father',
+        ];
+        const personRelations = {
+            marriedCertificate: ['groom', 'fatherGroom', 'motherGroom', 'bride', 'fatherBride', 'motherBride', 'witness1', 'witness2'],
+            secondcopyCertificate: ['applicantPerson', 'registered1Person', 'registered2Person'],
+            bornCertificate: ['registered', 'filiation1', 'filiation2', 'supposedFather', 'declarant'],
+            deathCertificate: ['deceased', 'filiation1', 'filiation2', 'declarant'],
+        };
+        const clean = (target, fields) => {
+            if (!target || typeof target !== 'object' || Array.isArray(target))
+                return;
+            for (const field of fields) {
+                if (typeof target[field] === 'string') {
+                    target[field] = target[field].replace(/[^\S\r\n]+$/u, '');
+                }
+            }
+        };
+        clean(data, textFields[fieldName] ?? []);
+        for (const relation of personRelations[fieldName] ?? [])
+            clean(data[relation], personFields);
+        if (fieldName === 'deathCertificate' && Array.isArray(data.deathChildren)) {
+            for (const child of data.deathChildren)
+                clean(child, ['name']);
+        }
+        return data;
+    }
     parseJsonFieldOrFail(response, raw, fieldName) {
         if (raw === null || raw === undefined || raw === '')
             return null;
         if (typeof raw === 'object')
-            return raw;
+            return this.normalizeCertificateText(raw, fieldName);
         if (typeof raw === 'string') {
             const trimmed = raw.trim();
             if (trimmed === '[object Object]') {
@@ -272,7 +349,7 @@ class OrderCertificatesController {
                 return null;
             }
             try {
-                return JSON.parse(trimmed);
+                return this.normalizeCertificateText(JSON.parse(trimmed), fieldName);
             }
             catch {
                 response.badRequest({ message: `${fieldName} inválido (JSON malformado)` });
@@ -328,7 +405,10 @@ class OrderCertificatesController {
         const cpf = this.normalizeCpfValue(personData?.cpf);
         let person;
         if (personId) {
-            person = await Person_1.default.findOrFail(personId, { client: trx });
+            person = await Person_1.default.query({ client: trx })
+                .where('companies_id', companiesId)
+                .where('id', personId)
+                .firstOrFail();
         }
         else {
             const existingByCpf = cpf?.length === 11
@@ -844,21 +924,20 @@ class OrderCertificatesController {
             query.preload('bride', (q) => q.select('name', 'cpf'));
         })
             .preload('bornCertificate', (query) => {
-            query.select('id', 'registeredPersonId', 'filiation1PersonId', 'filiation2PersonId', 'declarantPersonId', 'birthDate');
+            query.select('id', 'registeredPersonId', 'birthDate');
             query.preload('registered', (q) => q.select('name', 'cpf'));
-            query.preload('filiation1', (q) => q.select('name', 'cpf'));
-            query.preload('filiation2', (q) => q.select('name', 'cpf'));
-            query.preload('declarant', (q) => q.select('name', 'cpf'));
         })
             .preload('deathCertificate', (query) => {
-            query.select('id', 'deceasedPersonId', 'filiation1PersonId', 'filiation2PersonId', 'declarantPersonId', 'deathDate');
+            query.select('id', 'deceasedPersonId', 'deathDate');
             query.preload('deceased', (q) => q.select('name', 'cpf'));
-            query.preload('filiation1', (q) => q.select('name', 'cpf'));
-            query.preload('filiation2', (q) => q.select('name', 'cpf'));
-            query.preload('declarant', (q) => q.select('name', 'cpf'));
         })
             .preload('secondcopyCertificate', (q) => {
-            q.where('companies_id', authenticate.companies_id).select('*');
+            q.where('companies_id', authenticate.companies_id).select([
+                'id', 'companies_id', 'documenttype_id', 'payment_method',
+                'applicant', 'registered1', 'registered2', 'typebook_id',
+                'book1', 'sheet1', 'term1', 'city1', 'book2', 'sheet2', 'city2',
+                'inactive', 'created_at', 'updated_at',
+            ]);
             q.preload('typebook', (typebookQuery) => {
                 typebookQuery.where('companies_id', authenticate.companies_id).select('id', 'name', 'books_id');
                 typebookQuery.preload('book', (bookQuery) => bookQuery.select('id', 'description'));
@@ -1724,6 +1803,10 @@ class OrderCertificatesController {
     async store({ auth, request, response }) {
         const user = await auth.use('api').authenticate();
         const body = request.body();
+        for (const field of ['imageSide', 'image_side', 'imageTerm', 'image_term']) {
+            if (typeof body[field] === 'string')
+                body[field] = body[field].replace(/[^\S\r\n]+$/u, '');
+        }
         const bookId = this.toNumber(body.bookId ?? body.book_id);
         const certificateId = this.toNumber(body.certificateId ?? body.certificate_id);
         const typeCertificate = this.toNumber(body.typeCertificate ?? body.type_certificate);
@@ -2029,6 +2112,10 @@ class OrderCertificatesController {
             return response.status(409).send({ message: 'Formulário inativo não pode ser alterado.' });
         }
         const body = request.body();
+        for (const field of ['imageSide', 'image_side', 'imageTerm', 'image_term']) {
+            if (typeof body[field] === 'string')
+                body[field] = body[field].replace(/[^\S\r\n]+$/u, '');
+        }
         const bookId = this.toNumber(body.bookId ?? body.book_id);
         const certificateIdFromBody = this.toNumber(body.certificateId ?? body.certificate_id);
         const typeCertificate = this.toNumber(body.typeCertificate ?? body.type_certificate);
