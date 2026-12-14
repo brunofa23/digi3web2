@@ -7,12 +7,16 @@ export default class TributationsController {
   /**
    * Lista todas as tributações da empresa autenticada
    */
-  public async index({ auth }: HttpContextContract) {
+  public async index({ auth, request }: HttpContextContract) {
     const authenticate = await auth.use('api').authenticate()
 
-    return await Tributation.query()
+    const query = Tributation.query()
       .where('companies_id', authenticate.companies_id)
-      .orderBy('id', 'asc')
+    const inactive = request.input('inactive')
+    if (inactive === false || inactive === 'false' || inactive === '0') query.where('inactive', false)
+    if (inactive === true || inactive === 'true' || inactive === '1') query.where('inactive', true)
+    if (request.input('orderBy') === 'description') query.orderBy('description', 'asc')
+    return await query.orderBy('id', 'asc')
   }
 
   /**
