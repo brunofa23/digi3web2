@@ -334,18 +334,18 @@ Route.group(() => {
   //.middleware('*', ['auth'])
 
   //ORDER CERTIFICATES
-  Route.post('/order-certificates/birth/document-extract', 'BirthDocumentExtractionsController.store').middleware('auth')
-  Route.post('/order-certificates/death/document-extract', 'BirthDocumentExtractionsController.storeDeath').middleware('auth')
-  Route.post('/order-certificates/marriage/document-extract', 'MarriageDocumentExtractionsController.store').middleware('auth')
+  Route.post('/order-certificates/birth/document-extract', 'BirthDocumentExtractionsController.store').middleware('order_certificate_access')
+  Route.post('/order-certificates/death/document-extract', 'BirthDocumentExtractionsController.storeDeath').middleware('order_certificate_access')
+  Route.post('/order-certificates/marriage/document-extract', 'MarriageDocumentExtractionsController.store').middleware('order_certificate_access')
   Route.get('/order-certificates/public/marriage-link', 'PublicOrderCertificatesController.manageMarriageLink').middleware('auth')
   Route.patch('/order-certificates/public/marriage-link', 'PublicOrderCertificatesController.toggleMarriageLink').middleware('auth')
   Route.get('/order-certificates/public/:type/link', 'PublicOrderCertificatesController.manageVitalLink').middleware('auth')
   Route.patch('/order-certificates/public/:type/link', 'PublicOrderCertificatesController.toggleVitalLink').middleware('auth')
-  Route.post('/order-certificates/birth-mobile-captures', 'BirthMobileCapturesController.create').middleware('auth')
-  Route.get('/order-certificates/birth-mobile-captures/:id', 'BirthMobileCapturesController.index').middleware('auth')
-  Route.get('/order-certificates/birth-mobile-captures/:id/files/:fileId', 'BirthMobileCapturesController.download').middleware('auth')
-  Route.delete('/order-certificates/birth-mobile-captures/:id/files/:fileId', 'BirthMobileCapturesController.deleteFile').middleware('auth')
-  Route.delete('/order-certificates/birth-mobile-captures/:id', 'BirthMobileCapturesController.destroy').middleware('auth')
+  Route.post('/order-certificates/birth-mobile-captures', 'BirthMobileCapturesController.create').middleware('order_certificate_access')
+  Route.get('/order-certificates/birth-mobile-captures/:id', 'BirthMobileCapturesController.index').middleware('order_certificate_access')
+  Route.get('/order-certificates/birth-mobile-captures/:id/files/:fileId', 'BirthMobileCapturesController.download').middleware('order_certificate_access')
+  Route.delete('/order-certificates/birth-mobile-captures/:id/files/:fileId', 'BirthMobileCapturesController.deleteFile').middleware('order_certificate_access')
+  Route.delete('/order-certificates/birth-mobile-captures/:id', 'BirthMobileCapturesController.destroy').middleware('order_certificate_access')
   Route.get('/public/birth-mobile-captures', 'BirthMobileCapturesController.showPublic')
   Route.post('/public/birth-mobile-captures/files', 'BirthMobileCapturesController.uploadPublic')
   Route.delete('/public/birth-mobile-captures/files', 'BirthMobileCapturesController.resetPublicFile')
@@ -355,10 +355,15 @@ Route.group(() => {
   Route.get('/public/order-certificates/:type/:token', 'PublicOrderCertificatesController.showVital')
   Route.post('/public/order-certificates/:type/:token/visionocr', 'PublicOrderCertificatesController.visionOcrVitalDocument')
   Route.post('/public/order-certificates/:type/:token', 'PublicOrderCertificatesController.storeVital')
-  Route.get('/order-certificates/:id/document-images', 'OrderCertificatesController.documentImages')
-  Route.post('/order-certificates/:id/inactivate', 'OrderCertificatesController.inactivate')
+  Route.get('/order-certificates/:id/document-images', 'OrderCertificatesController.documentImages').middleware('order_certificate_access')
+  Route.post('/order-certificates/:id/inactivate', 'OrderCertificatesController.inactivate').middleware('order_certificate_access')
   Route.get('/order-certificates/reports/averbation-labels', 'OrderCertificatesController.averbationLabelsReport')
   Route.resource('/order-certificates', 'OrderCertificatesController').apiOnly()
+    .middleware({
+      show: ['order_certificate_access'],
+      store: ['order_certificate_access'],
+      update: ['order_certificate_access'],
+    })
 
 
   //IMAGE CERTIFICATES
@@ -370,7 +375,7 @@ Route.group(() => {
   Route.get('/imagecertificates/communication/:communicationCertificateId', 'ImageCertificatesController.index').middleware('auth')
   Route.get('/imagecertificates/:id/open', 'ImageCertificatesController.show').middleware('auth')
   Route.post('/imagecertificates/:id/visionocr', 'ImageCertificatesController.visionOcr').middleware('auth')
-  Route.post('/imagecertificates/uploads', 'ImageCertificatesController.store')
+  Route.post('/imagecertificates/uploads', 'ImageCertificatesController.store').middleware('order_certificate_access')
 
   //SERVICES
   Route.get('/services', 'ServicesController.index')

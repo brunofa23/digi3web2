@@ -1708,6 +1708,7 @@ export default class OrderCertificatesController {
       const mandates = await MandateCertificate.query()
         .where('companiesId', authenticate.companies_id)
         .whereIn('id', mandateCertificateIds)
+        .select(['id', 'registered_data', 'applicant_name'])
       mandates.forEach((mandate) => mandateCertificates.set(mandate.id, mandate.toJSON()))
     }
 
@@ -1715,6 +1716,7 @@ export default class OrderCertificatesController {
       const communications = await CommunicationCertificate.query()
         .where('companiesId', authenticate.companies_id)
         .whereIn('id', communicationCertificateIds)
+        .select(['id', 'registered_name'])
       communications.forEach((communication) => communicationCertificates.set(communication.id, communication.toJSON()))
     }
 

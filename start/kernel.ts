@@ -6,6 +6,7 @@ Server.middleware.register([
 
 Server.middleware.registerNamed({
   auth: () => import('App/Middleware/Auth'),
+  order_certificate_access: () => import('App/Middleware/OrderCertificateAccess'),
   level_permission: () => import('App/Middleware/LevelPermission'),
   company_permission: () => import('App/Middleware/CompanyPermission'),
   typebook_permission: () => import('App/Middleware/TypebookPermission'),
