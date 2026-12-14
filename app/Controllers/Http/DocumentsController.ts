@@ -32,10 +32,12 @@ export default class DocumentsController {
     }
 
 
-    public async index({ auth, request, params, response }: HttpContextContract) {
-        const documentPayload = request.only(Document.fillable)
+    public async index({ auth, params, response }: HttpContextContract) {
+        const authenticate = await auth.use('api').authenticate()
         try {
-            const data = await Document.all()//.whereILike('stringfield1', `%${documentPayload.stringfield1}%`)
+            const data = await Document.query()
+                .where('companies_id', authenticate.companies_id)
+                .andWhere('typebooks_id', params.typebooks_id)
             return response.status(200).send(data)
         } catch (error) {
             return error
@@ -82,8 +84,15 @@ export default class DocumentsController {
         body.id = params.id
         body.companies_id = companies_id
 
+        const data = await Document.query()
+            .where('id', params.id)
+            .andWhere('companies_id', companies_id)
+            .andWhere('typebooks_id', params.typebooks_id)
+            .first()
+        if (!data) return response.notFound({ message: 'Documento não encontrado' })
+        body.typebooks_id = data.typebooks_id
+
         try {
-            const data = await Document.findOrFail(body.id)
             await this.validateOrderCertificateLink(body.order_certificate_id, companies_id, data.id)
             const beforeDocument = data.serialize()
             await data.fill(body).save()

@@ -18,6 +18,7 @@ async function check({ access = DateTime.now().plus({ hours: 1 }), cookie = 'dev
   let continued = false
   let forbidden = false
   let queried = false
+  let rejectionCode
   const loaded = { exports: {} }
   new Function('require', 'module', 'exports', compiled)((name) => {
     if (name === 'luxon') return { DateTime }
@@ -45,20 +46,20 @@ async function check({ access = DateTime.now().plus({ hours: 1 }), cookie = 'dev
       return { companies_id: companyId, access_image: access }
     } }) },
     request: { plainCookie: () => cookie },
-    response: { forbidden() { forbidden = true } },
+    response: { forbidden(body) { forbidden = true; rejectionCode = body.code } },
   }, async () => { continued = true })
-  return { continued, forbidden, queried }
+  return { continued, forbidden, queried, rejectionCode }
 }
 
 test('permite usuário liberado com cookie válido da mesma empresa', async () => {
   for (const access of [DateTime.now().plus({ hours: 1 }), DateTime.now().plus({ hours: 1 }).toSQL(), DateTime.now().plus({ hours: 1 }).toISO(), new Date(Date.now() + 3600000)]) {
-    assert.deepEqual(await check({ access }), { continued: true, forbidden: false, queried: true })
+    assert.deepEqual(await check({ access }), { continued: true, forbidden: false, queried: true, rejectionCode: undefined })
   }
 })
 
 test('bloqueia liberação ausente, inválida ou expirada antes de consultar dispositivo', async () => {
   for (const access of [null, '', 'invalid', DateTime.now().minus({ hours: 1 })]) {
-    assert.deepEqual(await check({ access }), { continued: false, forbidden: true, queried: false })
+    assert.deepEqual(await check({ access }), { continued: false, forbidden: true, queried: false, rejectionCode: 'order_certificate_access_expired' })
   }
 })
 
@@ -67,6 +68,7 @@ test('bloqueia cookie ausente, desconhecido ou pertencente a outra empresa', asy
     const result = await check(options)
     assert.equal(result.continued, false)
     assert.equal(result.forbidden, true)
+    assert.equal(result.rejectionCode, 'order_certificate_device_required')
   }
 })
 

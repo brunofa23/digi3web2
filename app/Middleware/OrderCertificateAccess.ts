@@ -15,7 +15,10 @@ export default class OrderCertificateAccess {
     const access = accessUntil.isValid ? accessUntil : DateTime.fromISO(String(rawAccess))
 
     if (!access.isValid || access < DateTime.now()) {
-      return response.forbidden({ message: 'Libere o cadeado para acessar as ações protegidas dos formulários.' })
+      return response.forbidden({
+        code: 'order_certificate_access_expired',
+        message: 'Libere o cadeado para acessar as ações protegidas dos formulários.',
+      })
     }
 
     const cookie = request.plainCookie('digi3_image_device_token', null, true)
@@ -27,7 +30,10 @@ export default class OrderCertificateAccess {
       : null
 
     if (!device?.expires_at || device.expires_at < DateTime.now()) {
-      return response.forbidden({ message: 'Confirme este dispositivo para acessar as ações protegidas dos formulários.' })
+      return response.forbidden({
+        code: 'order_certificate_device_required',
+        message: 'Confirme este dispositivo para acessar as ações protegidas dos formulários.',
+      })
     }
 
     await next()
