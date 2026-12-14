@@ -6,11 +6,18 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const Tributation_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Tributation"));
 const Validator_1 = global[Symbol.for('ioc.use')]("Adonis/Core/Validator");
 class TributationsController {
-    async index({ auth }) {
+    async index({ auth, request }) {
         const authenticate = await auth.use('api').authenticate();
-        return await Tributation_1.default.query()
-            .where('companies_id', authenticate.companies_id)
-            .orderBy('id', 'asc');
+        const query = Tributation_1.default.query()
+            .where('companies_id', authenticate.companies_id);
+        const inactive = request.input('inactive');
+        if (inactive === false || inactive === 'false' || inactive === '0')
+            query.where('inactive', false);
+        if (inactive === true || inactive === 'true' || inactive === '1')
+            query.where('inactive', true);
+        if (request.input('orderBy') === 'description')
+            query.orderBy('description', 'asc');
+        return await query.orderBy('id', 'asc');
     }
     async show({ auth, params, response }) {
         await auth.use('api').authenticate();
