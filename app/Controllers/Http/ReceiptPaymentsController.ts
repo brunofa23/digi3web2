@@ -80,11 +80,23 @@ export default class ReceiptPaymentsController {
     const receivedAtRange = getReceivedAtRange(request.input('dateFrom'), request.input('dateTo'))
     if (receivedAtRange.start) query.where('received_at', '>=', receivedAtRange.start)
     if (receivedAtRange.end) query.where('received_at', '<', receivedAtRange.end)
-    const total = await query.clone().clearOrder().sum('amount as total').first()
+    const paymentMethodSummary = await query.clone().clearOrder()
+      .select('fin_paymentmethod_id').groupBy('fin_paymentmethod_id')
+      .count('* as quantity').sum('amount as totalAmount').pojo<{
+        fin_paymentmethod_id: number; quantity: number | string; totalAmount: number | string
+      }>()
+    const methods = await FinPaymentMethod.query().where('companies_id', user.companies_id)
+      .whereIn('id', paymentMethodSummary.map((item) => item.fin_paymentmethod_id))
+    const summary = paymentMethodSummary.map((item) => ({
+      ...item,
+      description: methods.find((method) => method.id === Number(item.fin_paymentmethod_id))?.description ?? 'Forma não informada',
+    }))
+    const totalAmount = paymentMethodSummary.reduce((sum, item) => sum + Number(item.totalAmount), 0)
+    const totalCount = paymentMethodSummary.reduce((sum, item) => sum + Number(item.quantity), 0)
     const page = Math.max(1, Number(request.input('page', 1)) || 1)
     const perPage = Math.min(100, Math.max(1, Number(request.input('perPage', 50)) || 50))
     const result = await query.paginate(page, perPage)
-    return response.ok({ ...result.serialize(), totalAmount: Number(total?.$extras.total ?? 0) })
+    return response.ok({ ...result.serialize(), totalAmount, totalCount, paymentMethodSummary: summary })
   }
 
   public async cash({ auth, request, response }: HttpContextContract) {
@@ -126,8 +138,20 @@ export default class ReceiptPaymentsController {
         if (preAttendanceIds.length) receipt.whereHas('orderCertificate', (order) => order.whereIn('book_id', preAttendanceIds))
       })
     if (Number.isInteger(paymentMethodId) && paymentMethodId > 0) totalQuery.where('fin_paymentmethod_id', paymentMethodId)
-    const total = await totalQuery.sum('amount as total').first()
-    return response.ok({ ...result.serialize(), totalAmount: Number(total?.$extras.total ?? 0) })
+    const paymentMethodSummary = await totalQuery
+      .select('fin_paymentmethod_id').groupBy('fin_paymentmethod_id')
+      .count('* as quantity').sum('amount as totalAmount').pojo<{
+        fin_paymentmethod_id: number; quantity: number | string; totalAmount: number | string
+      }>()
+    const methods = await FinPaymentMethod.query().where('companies_id', user.companies_id)
+      .whereIn('id', paymentMethodSummary.map((item) => item.fin_paymentmethod_id))
+    const summary = paymentMethodSummary.map((item) => ({
+      ...item,
+      description: methods.find((method) => method.id === Number(item.fin_paymentmethod_id))?.description ?? 'Forma não informada',
+    }))
+    const totalAmount = paymentMethodSummary.reduce((sum, item) => sum + Number(item.totalAmount), 0)
+    const totalCount = paymentMethodSummary.reduce((sum, item) => sum + Number(item.quantity), 0)
+    return response.ok({ ...result.serialize(), totalAmount, totalCount, paymentMethodSummary: summary })
   }
 
   public async finalizeFree({ auth, params, response }: HttpContextContract) {
