@@ -1123,21 +1123,20 @@ export default class OrderCertificatesController {
         query.preload('bride', (q) => q.select('name', 'cpf'))
       })
       .preload('bornCertificate', (query) => {
-        query.select('id', 'registeredPersonId', 'filiation1PersonId', 'filiation2PersonId', 'declarantPersonId', 'birthDate')
+        query.select('id', 'registeredPersonId', 'birthDate')
         query.preload('registered', (q) => q.select('name', 'cpf'))
-        query.preload('filiation1', (q) => q.select('name', 'cpf'))
-        query.preload('filiation2', (q) => q.select('name', 'cpf'))
-        query.preload('declarant', (q) => q.select('name', 'cpf'))
       })
       .preload('deathCertificate', (query) => {
-        query.select('id', 'deceasedPersonId', 'filiation1PersonId', 'filiation2PersonId', 'declarantPersonId', 'deathDate')
+        query.select('id', 'deceasedPersonId', 'deathDate')
         query.preload('deceased', (q) => q.select('name', 'cpf'))
-        query.preload('filiation1', (q) => q.select('name', 'cpf'))
-        query.preload('filiation2', (q) => q.select('name', 'cpf'))
-        query.preload('declarant', (q) => q.select('name', 'cpf'))
       })
       .preload('secondcopyCertificate', (q) => {
-        q.where('companies_id', authenticate.companies_id).select('*')
+        q.where('companies_id', authenticate.companies_id).select([
+          'id', 'companies_id', 'documenttype_id', 'payment_method',
+          'applicant', 'registered1', 'registered2', 'typebook_id',
+          'book1', 'sheet1', 'term1', 'city1', 'book2', 'sheet2', 'city2',
+          'inactive', 'created_at', 'updated_at',
+        ])
         q.preload('typebook', (typebookQuery) => {
           typebookQuery.where('companies_id', authenticate.companies_id).select('id', 'name', 'books_id')
           typebookQuery.preload('book', (bookQuery) => bookQuery.select('id', 'description'))
