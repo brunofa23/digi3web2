@@ -13,7 +13,7 @@ import AuditLogger from 'App/Services/Audit/AuditLogger'
 import { verifyPermission } from 'App/Services/util'
 import { DateTime } from 'luxon'
 
-const selectionCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING']
+const selectionCategories = ['DOCUMENT_LOCATION', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING']
 
 export default class LgpdPeriodsController {
   private async context(auth: HttpContextContract['auth']) {
@@ -77,6 +77,7 @@ export default class LgpdPeriodsController {
     const rows = await LgpdEntry.query().where('period_id', period.id)
       .preload('parameters').preload('events', query => query.orderBy('event_date'))
       .orderBy('participant_name').orderBy('activity_name').paginate(page, 50)
+    if (period.status !== 'CLOSED') await LgpdPeriodService.fillParticipantDetails(rows.all(), company.id)
     return response.ok({ period, entries: rows.serialize() })
   }
 
@@ -125,6 +126,7 @@ export default class LgpdPeriodsController {
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
         status: 'COMPLETED', reviewed_by: null, reviewed_at: null,
       })
+      await LgpdPeriodService.fillParticipantDetails([locked], company.id, trx)
       await locked.save()
       if (ids !== undefined) {
         await LgpdEntryParameter.query({ client: trx }).where('entry_id', entry.id).delete()
@@ -141,6 +143,7 @@ export default class LgpdPeriodsController {
     const { entry, period } = await this.entry(Number(params.id), company.id)
     if (period.status === 'CLOSED') throw new BadRequest('Competência fechada.', 409, 'lgpd_period_closed')
     if (entry.status === 'PENDING') throw new BadRequest('Preencha o registro antes de revisar.', 422, 'lgpd_entry_pending')
+    await LgpdPeriodService.fillParticipantDetails([entry], company.id)
     entry.merge({ status: 'REVIEWED', reviewed_by: user.id, reviewed_at: DateTime.now() })
     await entry.save()
     await AuditLogger.record(ctx, { companiesId: company.id, userId: user.id, action: 'review', entityTable: 'lgpd_entries', entityId: entry.id })

@@ -22,6 +22,9 @@ Route.group(() => {
 
   //COMPANIES
   // LGPD: cada ação valida permissão, habilitação e empresa no controller.
+  Route.get('/workforce/:resource', 'WorkforceController.index')
+  Route.post('/workforce/:resource', 'WorkforceController.store')
+  Route.patch('/workforce/:resource/:id', 'WorkforceController.update')
   Route.get('/lgpd/settings', 'LgpdController.settings')
   Route.put('/lgpd/settings', 'LgpdController.saveSettings')
   Route.get('/lgpd/users', 'LgpdController.users')
