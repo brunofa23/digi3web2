@@ -26,7 +26,7 @@ class PersonValidator {
             occupation: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(100)]),
             zipCode: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(15)]),
             address: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(150)]),
-            streetNumber: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(5)]),
+            streetNumber: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(15)]),
             streetComplement: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(10)]),
             district: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(100)]),
             city: Validator_1.schema.string.optional({ trim: true }, [Validator_1.rules.maxLength(100)]),

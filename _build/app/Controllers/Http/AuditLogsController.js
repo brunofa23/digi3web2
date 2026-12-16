@@ -55,17 +55,17 @@ class AuditLogsController {
                 'limit',
             ]);
             const maxLimit = Math.min(Number(limit) || 200, 500);
-            const effectiveCompanyId = authenticate.superuser && companies_id
-                ? companies_id
-                : authenticate.companies_id;
+            const canViewAllCompanies = Boolean(authenticate.superuser) && Number(authenticate.companies_id) === 1;
+            const effectiveCompanyId = canViewAllCompanies ? companies_id : authenticate.companies_id;
             const query = AuditLog_1.default.query()
                 .orderBy('created_at', 'desc')
                 .limit(maxLimit);
-            query.where('companies_id', effectiveCompanyId);
+            if (effectiveCompanyId)
+                query.where('companies_id', effectiveCompanyId);
             if (user_id) {
                 const user = await User_1.default.query()
                     .where('id', user_id)
-                    .andWhere('companies_id', effectiveCompanyId)
+                    .if(effectiveCompanyId, builder => builder.andWhere('companies_id', effectiveCompanyId))
                     .first();
                 if (!user)
                     return response.status(200).send([]);
@@ -104,13 +104,13 @@ class AuditLogsController {
             const companies = companyIds.length
                 ? await Company_1.default.query().whereIn('id', companyIds).select('id', 'name', 'shortname')
                 : [];
-            const typebooks = typebookIds.length
+            const typebooks = typebookIds.length && effectiveCompanyId
                 ? await Typebook_1.default.query()
                     .where('companies_id', effectiveCompanyId)
                     .whereIn('id', typebookIds)
                     .select('id', 'name')
                 : [];
-            const bookrecords = bookrecordIds.length
+            const bookrecords = bookrecordIds.length && effectiveCompanyId
                 ? await Bookrecord_1.default.query()
                     .where('companies_id', effectiveCompanyId)
                     .whereIn('id', bookrecordIds)

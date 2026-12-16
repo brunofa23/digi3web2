@@ -15,7 +15,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const luxon_1 = require("luxon");
 const Orm_1 = global[Symbol.for('ioc.use')]("Adonis/Lucid/Orm");
 const User_1 = __importDefault(require("./User"));
-const FinEmp_1 = __importDefault(require("./FinEmp"));
+const Employee_1 = __importDefault(require("./Employee"));
 const LgpdParticipantActivity_1 = __importDefault(require("./LgpdParticipantActivity"));
 class LgpdParticipant extends Orm_1.BaseModel {
 }
@@ -36,6 +36,10 @@ __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Object)
 ], LgpdParticipant.prototype, "fin_emp_id", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdParticipant.prototype, "employee_id", void 0);
 __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Object)
@@ -73,7 +77,7 @@ __decorate([
     __metadata("design:type", Object)
 ], LgpdParticipant.prototype, "user", void 0);
 __decorate([
-    (0, Orm_1.belongsTo)(() => FinEmp_1.default, { foreignKey: 'fin_emp_id' }),
+    (0, Orm_1.belongsTo)(() => Employee_1.default, { foreignKey: 'employee_id' }),
     __metadata("design:type", Object)
 ], LgpdParticipant.prototype, "employee", void 0);
 __decorate([

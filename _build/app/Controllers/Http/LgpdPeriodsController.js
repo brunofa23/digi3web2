@@ -10,13 +10,14 @@ const Company_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Comp
 const LgpdPeriod_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdPeriod"));
 const LgpdEntry_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdEntry"));
 const LgpdEntryEvent_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdEntryEvent"));
+const LgpdEntryMeeting_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdEntryMeeting"));
 const LgpdEntryParameter_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdEntryParameter"));
 const LgpdParameter_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdParameter"));
 const LgpdPeriodService_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Services/Lgpd/LgpdPeriodService"));
 const AuditLogger_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Services/Audit/AuditLogger"));
 const util_1 = global[Symbol.for('ioc.use')]("App/Services/util");
 const luxon_1 = require("luxon");
-const selectionCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING'];
+const selectionCategories = ['DOCUMENT_LOCATION', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'INCIDENT', 'ACTION_PLAN', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING', 'REPORT'];
 class LgpdPeriodsController {
     async context(auth) {
         const user = await auth.use('api').authenticate();
@@ -74,8 +75,10 @@ class LgpdPeriodsController {
         const period = await this.period(Number(params.id), company.id);
         const page = Math.max(1, Number(request.input('page', 1)) || 1);
         const rows = await LgpdEntry_1.default.query().where('period_id', period.id)
-            .preload('parameters').preload('events', query => query.orderBy('event_date'))
+            .preload('meetings', query => query.orderBy('meeting_date').orderBy('meeting_time').orderBy('id')).preload('parameters').preload('events', query => query.orderBy('event_date'))
             .orderBy('participant_name').orderBy('activity_name').paginate(page, 50);
+        if (period.status !== 'CLOSED')
+            await LgpdPeriodService_1.default.fillParticipantDetails(rows.all(), company.id);
         return response.ok({ period, entries: rows.serialize() });
     }
     async updateEntry(ctx) {
@@ -91,8 +94,16 @@ class LgpdPeriodsController {
                 monitoring_notes: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(5000)]),
                 incident_prevention_notes: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(5000)]),
                 data_protection_notes: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(5000)]),
+                action_plan_notes: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(5000)]),
+                incident_notes: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(5000)]),
                 security_notes: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(5000)]),
+                collection_notes: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(5000)]),
                 notes: Validator_1.schema.string.nullableAndOptional({ trim: true }, [Validator_1.rules.maxLength(5000)]),
+                meetings: Validator_1.schema.array.optional([Validator_1.rules.maxLength(100)]).members(Validator_1.schema.object().members({
+                    description: Validator_1.schema.string({ trim: true }, [Validator_1.rules.maxLength(1000)]),
+                    meeting_date: Validator_1.schema.date({ format: 'yyyy-MM-dd' }),
+                    meeting_time: Validator_1.schema.string({ trim: true }, [Validator_1.rules.regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)]),
+                })),
                 parameter_ids: Validator_1.schema.array.optional().members(Validator_1.schema.number([Validator_1.rules.unsigned()])),
             }) });
         const { entry, period } = await this.entry(Number(params.id), company.id);
@@ -121,11 +132,20 @@ class LgpdPeriodsController {
                 ...(body.monitoring_notes !== undefined ? { monitoring_notes: body.monitoring_notes } : {}),
                 ...(body.incident_prevention_notes !== undefined ? { incident_prevention_notes: body.incident_prevention_notes } : {}),
                 ...(body.data_protection_notes !== undefined ? { data_protection_notes: body.data_protection_notes } : {}),
+                ...(body.action_plan_notes !== undefined ? { action_plan_notes: body.action_plan_notes } : {}),
+                ...(body.incident_notes !== undefined ? { incident_notes: body.incident_notes } : {}),
                 ...(body.security_notes !== undefined ? { security_notes: body.security_notes } : {}),
+                ...(body.collection_notes !== undefined ? { collection_notes: body.collection_notes } : {}),
                 ...(body.notes !== undefined ? { notes: body.notes } : {}),
                 status: 'COMPLETED', reviewed_by: null, reviewed_at: null,
             });
+            await LgpdPeriodService_1.default.fillParticipantDetails([locked], company.id, trx);
             await locked.save();
+            if (body.meetings !== undefined) {
+                await LgpdEntryMeeting_1.default.query({ client: trx }).where('entry_id', entry.id).delete();
+                if (body.meetings.length)
+                    await LgpdEntryMeeting_1.default.createMany(body.meetings.map(item => ({ ...item, entry_id: entry.id })), { client: trx });
+            }
             if (ids !== undefined) {
                 await LgpdEntryParameter_1.default.query({ client: trx }).where('entry_id', entry.id).delete();
                 if (ids.length)
@@ -133,7 +153,7 @@ class LgpdPeriodsController {
             }
         });
         await AuditLogger_1.default.record(ctx, { companiesId: company.id, userId: user.id, action: 'update', entityTable: 'lgpd_entries', entityId: entry.id, changedFields: Object.keys(body) });
-        return response.ok(await LgpdEntry_1.default.query().where('id', entry.id).preload('parameters').preload('events').firstOrFail());
+        return response.ok(await LgpdEntry_1.default.query().where('id', entry.id).preload('meetings', query => query.orderBy('meeting_date').orderBy('meeting_time').orderBy('id')).preload('parameters').preload('events').firstOrFail());
     }
     async reviewEntry(ctx) {
         const { auth, params, response } = ctx;
@@ -143,6 +163,7 @@ class LgpdPeriodsController {
             throw new BadRequestException_1.default('Competência fechada.', 409, 'lgpd_period_closed');
         if (entry.status === 'PENDING')
             throw new BadRequestException_1.default('Preencha o registro antes de revisar.', 422, 'lgpd_entry_pending');
+        await LgpdPeriodService_1.default.fillParticipantDetails([entry], company.id);
         entry.merge({ status: 'REVIEWED', reviewed_by: user.id, reviewed_at: luxon_1.DateTime.now() });
         await entry.save();
         await AuditLogger_1.default.record(ctx, { companiesId: company.id, userId: user.id, action: 'review', entityTable: 'lgpd_entries', entityId: entry.id });

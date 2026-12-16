@@ -7,7 +7,9 @@ const Validator_1 = global[Symbol.for('ioc.use')]("Adonis/Core/Validator");
 const BadRequestException_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Exceptions/BadRequestException"));
 const Company_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Company"));
 const User_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/User"));
-const FinEmp_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/FinEmp"));
+const Employee_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Employee"));
+const JobRole_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/JobRole"));
+const Department_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Department"));
 const LgpdSetting_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdSetting"));
 const LgpdDpo_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdDpo"));
 const LgpdParameter_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdParameter"));
@@ -16,7 +18,7 @@ const LgpdActivity_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models
 const LgpdParticipantActivity_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/LgpdParticipantActivity"));
 const util_1 = global[Symbol.for('ioc.use')]("App/Services/util");
 const AuditLogger_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Services/Audit/AuditLogger"));
-const categories = ['JOB_ROLE', 'DEPARTMENT', 'SERVICE', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING', 'PROCESSING_TYPE', 'RISK_SCALE'];
+const categories = ['SERVICE', 'DOCUMENT_LOCATION', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'INCIDENT', 'ACTION_PLAN', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING', 'REPORT', 'PROCESSING_TYPE', 'RISK_SCALE'];
 const legalBases = ['CONSENT', 'LEGAL_OBLIGATION', 'PUBLIC_POLICY', 'RESEARCH', 'CONTRACT', 'LEGAL_CLAIMS', 'LIFE_PROTECTION', 'HEALTH_PROTECTION', 'LEGITIMATE_INTEREST', 'CREDIT_PROTECTION'];
 const sensitiveBases = ['CONSENT', 'LEGAL_OBLIGATION', 'PUBLIC_POLICY', 'RESEARCH', 'LEGAL_CLAIMS', 'LIFE_PROTECTION', 'HEALTH_PROTECTION', 'FRAUD_PREVENTION'];
 const models = { dpos: LgpdDpo_1.default, parameters: LgpdParameter_1.default, participants: LgpdParticipant_1.default, activities: LgpdActivity_1.default, links: LgpdParticipantActivity_1.default };
@@ -32,7 +34,7 @@ class LgpdController {
         return { user, company };
     }
     model(resource) {
-        if (!(resource in models))
+        if (!Object.prototype.hasOwnProperty.call(models, resource))
             throw new BadRequestException_1.default('Cadastro LGPD inválido.', 404, 'lgpd_resource');
         return models[resource];
     }
@@ -43,7 +45,7 @@ class LgpdController {
         const fields = {
             dpos: { name: text(120), email: Validator_1.schema.string({ trim: true }, [Validator_1.rules.email(), Validator_1.rules.maxLength(255)]), phone: optionalText(30), user_id: id(), start_date: Validator_1.schema.date(), end_date: Validator_1.schema.date.nullableAndOptional(), active: Validator_1.schema.boolean.optional() },
             parameters: { category: Validator_1.schema.enum(categories), name: text(120), description: optionalText(), active: Validator_1.schema.boolean.optional() },
-            participants: { user_id: id(), fin_emp_id: id(), name: optionalText(120), type: Validator_1.schema.enum(['INTERNAL', 'THIRD_PARTY']), legal_role: Validator_1.schema.enum.nullableAndOptional(['CONTROLADOR', 'OPERADOR', 'CONTROLADOR_CONJUNTO', 'NAO_APLICAVEL', 'A_CLASSIFICAR']), job_role_id: id(), department_id: id(), active: Validator_1.schema.boolean.optional() },
+            participants: { user_id: id(), employee_id: id(), name: optionalText(120), type: Validator_1.schema.enum(['INTERNAL', 'THIRD_PARTY']), legal_role: Validator_1.schema.enum.nullableAndOptional(['CONTROLADOR', 'OPERADOR', 'CONTROLADOR_CONJUNTO', 'NAO_APLICAVEL', 'A_CLASSIFICAR']), job_role_id: id(), department_id: id(), active: Validator_1.schema.boolean.optional() },
             activities: { name: text(180), purpose: text(5000), legal_basis: Validator_1.schema.enum.nullableAndOptional(legalBases), sensitive_legal_basis: Validator_1.schema.enum.nullableAndOptional(sensitiveBases), data_subject_category: text(120), retention_rule: optionalText(5000), sharing_description: optionalText(5000), international_transfer: Validator_1.schema.boolean.optional(), active: Validator_1.schema.boolean.optional() },
             links: { participant_id: Validator_1.schema.number([Validator_1.rules.unsigned()]), activity_id: Validator_1.schema.number([Validator_1.rules.unsigned()]), service_id: id(), active: Validator_1.schema.boolean.optional() },
         }[resource];
@@ -61,18 +63,31 @@ class LgpdController {
         }
         return request.validate({ schema: Validator_1.schema.create(fields) });
     }
-    async checkLinks(resource, data, companyId) {
+    async checkLinks(resource, data, companyId, current = {}) {
         if (data.user_id) {
             const user = await User_1.default.query().where('id', data.user_id).where('companies_id', companyId).first();
             if (!user)
                 throw new BadRequestException_1.default('Usuário não pertence à empresa.', 422, 'lgpd_user_company');
         }
-        if (data.fin_emp_id) {
-            const employee = await FinEmp_1.default.query().where('id', data.fin_emp_id).where('companies_id', companyId).where('inactive', false).where('excluded', false).first();
+        if (data.employee_id) {
+            const query = Employee_1.default.query().where('id', data.employee_id).where('company_id', companyId);
+            if (data.employee_id !== current.employee_id)
+                query.where('active', true);
+            const employee = await query.first();
             if (!employee)
                 throw new BadRequestException_1.default('Funcionário não pertence à empresa ou está inativo.', 422, 'lgpd_employee_company');
         }
-        for (const [field, category] of [['job_role_id', 'JOB_ROLE'], ['department_id', 'DEPARTMENT'], ['service_id', 'SERVICE']]) {
+        for (const [field, model] of [['job_role_id', JobRole_1.default], ['department_id', Department_1.default]]) {
+            if (!data[field])
+                continue;
+            const query = model.query().where('id', data[field]).where('company_id', companyId);
+            if (data[field] !== current[field])
+                query.where('active', true);
+            const record = await query.first();
+            if (!record)
+                throw new BadRequestException_1.default(`Cadastro ${field} inválido para esta empresa ou inativo.`, 422, 'lgpd_workforce_company');
+        }
+        for (const [field, category] of [['service_id', 'SERVICE']]) {
             if (!data[field])
                 continue;
             const parameter = await LgpdParameter_1.default.query().where('id', data[field]).where('company_id', companyId).where('category', category).where('active', true).first();
@@ -110,12 +125,14 @@ class LgpdController {
     }
     async employees({ auth, response }) {
         const { company } = await this.context(auth);
-        return response.ok(await FinEmp_1.default.query().select('id', 'name').where('companies_id', company.id).where('inactive', false).where('excluded', false).orderBy('name'));
+        return response.ok(await Employee_1.default.query().select('id', 'name', 'active').where('company_id', company.id).orderBy('name'));
     }
     async index({ auth, params, request, response }) {
         const { company } = await this.context(auth);
         const model = this.model(params.resource);
         const query = model.query().where('company_id', company.id);
+        if (params.resource === 'parameters')
+            query.whereNotIn('category', ['JOB_ROLE', 'DEPARTMENT']);
         if (params.resource === 'parameters' && request.input('category'))
             query.where('category', request.input('category'));
         return response.ok(await query.orderBy('id', 'desc').limit(500));
@@ -127,11 +144,11 @@ class LgpdController {
         const data = await this.validate(params.resource, request);
         await this.checkLinks(params.resource, data, company.id);
         if (params.resource === 'participants') {
-            if (data.type === 'INTERNAL' && Number(Boolean(data.user_id)) + Number(Boolean(data.fin_emp_id)) !== 1)
+            if (data.type === 'INTERNAL' && Number(Boolean(data.user_id)) + Number(Boolean(data.employee_id)) !== 1)
                 throw new BadRequestException_1.default('Selecione um usuário ou funcionário interno.', 422, 'lgpd_internal_user');
-            if (data.type === 'THIRD_PARTY' && (!data.name || data.user_id || data.fin_emp_id))
+            if (data.type === 'THIRD_PARTY' && (!data.name || data.user_id || data.employee_id))
                 throw new BadRequestException_1.default('Informe o nome do terceiro sem vínculo interno.', 422, 'lgpd_third_party');
-            if (data.user_id || data.fin_emp_id)
+            if (data.user_id || data.employee_id)
                 data.name = null;
         }
         const item = await model.create({ ...data, company_id: company.id });
@@ -142,13 +159,16 @@ class LgpdController {
         const { auth, params, request, response } = ctx;
         const { company, user } = await this.context(auth);
         const model = this.model(params.resource);
-        const item = await model.query().where('id', params.id).where('company_id', company.id).firstOrFail();
+        const query = model.query().where('id', params.id).where('company_id', company.id);
+        if (params.resource === 'parameters')
+            query.whereNotIn('category', ['JOB_ROLE', 'DEPARTMENT']);
+        const item = await query.firstOrFail();
         const data = await this.validate(params.resource, request, true);
-        await this.checkLinks(params.resource, data, company.id);
+        await this.checkLinks(params.resource, data, company.id, item.$attributes);
         if (params.resource === 'participants') {
             const type = data.type || item.$attributes.type;
             const userId = data.user_id === undefined ? item.$attributes.user_id : data.user_id;
-            const employeeId = data.fin_emp_id === undefined ? item.$attributes.fin_emp_id : data.fin_emp_id;
+            const employeeId = data.employee_id === undefined ? item.$attributes.employee_id : data.employee_id;
             const name = data.name === undefined ? item.$attributes.name : data.name;
             if (type === 'INTERNAL' && Number(Boolean(userId)) + Number(Boolean(employeeId)) !== 1)
                 throw new BadRequestException_1.default('Selecione um usuário ou funcionário interno.', 422, 'lgpd_internal_user');
@@ -156,6 +176,7 @@ class LgpdController {
                 throw new BadRequestException_1.default('Informe o nome do terceiro sem vínculo interno.', 422, 'lgpd_third_party');
             if (userId || employeeId)
                 data.name = null;
+            data.fin_emp_id = null;
         }
         item.merge(data);
         await item.save();

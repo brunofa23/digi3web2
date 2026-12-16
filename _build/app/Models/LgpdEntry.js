@@ -16,6 +16,7 @@ const luxon_1 = require("luxon");
 const Orm_1 = global[Symbol.for('ioc.use')]("Adonis/Lucid/Orm");
 const LgpdEntryParameter_1 = __importDefault(require("./LgpdEntryParameter"));
 const LgpdEntryEvent_1 = __importDefault(require("./LgpdEntryEvent"));
+const LgpdEntryMeeting_1 = __importDefault(require("./LgpdEntryMeeting"));
 const LgpdPeriod_1 = __importDefault(require("./LgpdPeriod"));
 class LgpdEntry extends Orm_1.BaseModel {
 }
@@ -95,6 +96,18 @@ __decorate([
 __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Object)
+], LgpdEntry.prototype, "action_plan_notes", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdEntry.prototype, "incident_notes", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdEntry.prototype, "collection_notes", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
 ], LgpdEntry.prototype, "notes", void 0);
 __decorate([
     (0, Orm_1.column)(),
@@ -124,6 +137,10 @@ __decorate([
     (0, Orm_1.hasMany)(() => LgpdEntryEvent_1.default, { foreignKey: 'entry_id' }),
     __metadata("design:type", Object)
 ], LgpdEntry.prototype, "events", void 0);
+__decorate([
+    (0, Orm_1.hasMany)(() => LgpdEntryMeeting_1.default, { foreignKey: 'entry_id' }),
+    __metadata("design:type", Object)
+], LgpdEntry.prototype, "meetings", void 0);
 __decorate([
     (0, Orm_1.belongsTo)(() => LgpdPeriod_1.default, { foreignKey: 'period_id' }),
     __metadata("design:type", Object)

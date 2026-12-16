@@ -4,12 +4,43 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const User_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/User"));
+const AnnouncementDismissal_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/AnnouncementDismissal"));
 const BadRequestException_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Exceptions/BadRequestException"));
 const validations_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Services/Validations/validations"));
 const UserValidator_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Validators/UserValidator"));
 const luxon_1 = require("luxon");
 const Usergroup_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Models/Usergroup"));
 class UsersController {
+    async announcementStatus({ auth, params, response }) {
+        const user = await auth.use('api').authenticate();
+        if (!/^[a-z0-9_]{1,100}$/.test(params.announcementKey)) {
+            return response.badRequest({ message: 'Identificação de anúncio inválida.' });
+        }
+        const dismissal = await AnnouncementDismissal_1.default.query()
+            .where('companies_id', user.companies_id)
+            .where('user_id', user.id)
+            .where('announcement_key', params.announcementKey)
+            .first();
+        return { dismissed: !!dismissal };
+    }
+    async dismissAnnouncement({ auth, params, response }) {
+        const user = await auth.use('api').authenticate();
+        if (!/^[a-z0-9_]{1,100}$/.test(params.announcementKey)) {
+            return response.badRequest({ message: 'Identificação de anúncio inválida.' });
+        }
+        try {
+            await AnnouncementDismissal_1.default.firstOrCreate({
+                companies_id: user.companies_id,
+                user_id: user.id,
+                announcement_key: params.announcementKey,
+            });
+        }
+        catch (error) {
+            if (error.code !== 'ER_DUP_ENTRY')
+                throw error;
+        }
+        return { dismissed: true };
+    }
     parseAccessImageDate(accessImage) {
         if (luxon_1.DateTime.isDateTime(accessImage)) {
             return accessImage;

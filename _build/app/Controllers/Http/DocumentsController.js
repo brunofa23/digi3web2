@@ -32,10 +32,12 @@ class DocumentsController {
         if (alreadyLinked)
             throw new BadRequestException_1.default('Este formulário já está vinculado a outro documento', 422);
     }
-    async index({ auth, request, params, response }) {
-        const documentPayload = request.only(Document_1.default.fillable);
+    async index({ auth, params, response }) {
+        const authenticate = await auth.use('api').authenticate();
         try {
-            const data = await Document_1.default.all();
+            const data = await Document_1.default.query()
+                .where('companies_id', authenticate.companies_id)
+                .andWhere('typebooks_id', params.typebooks_id);
             return response.status(200).send(data);
         }
         catch (error) {
@@ -78,8 +80,15 @@ class DocumentsController {
         const body = request.only(Document_1.default.fillable);
         body.id = params.id;
         body.companies_id = companies_id;
+        const data = await Document_1.default.query()
+            .where('id', params.id)
+            .andWhere('companies_id', companies_id)
+            .andWhere('typebooks_id', params.typebooks_id)
+            .first();
+        if (!data)
+            return response.notFound({ message: 'Documento não encontrado' });
+        body.typebooks_id = data.typebooks_id;
         try {
-            const data = await Document_1.default.findOrFail(body.id);
             await this.validateOrderCertificateLink(body.order_certificate_id, companies_id, data.id);
             const beforeDocument = data.serialize();
             await data.fill(body).save();

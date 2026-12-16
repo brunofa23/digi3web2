@@ -8,6 +8,8 @@ Route_1.default.group(() => {
     Route_1.default.get('/', async () => {
         return { hello: 'Sistema de Gerenciamento de Imagens - v111 - UTILIZANDO DOCKERFILE' };
     });
+    Route_1.default.get('/me/announcements/:announcementKey', 'UsersController.announcementStatus').middleware('auth');
+    Route_1.default.put('/me/announcements/:announcementKey/dismiss', 'UsersController.dismissAnnouncement').middleware('auth');
     Route_1.default.get("/books", 'BooksController.index');
     Route_1.default.post("/books", 'BooksController.store');
     Route_1.default.patch("/books/:id", 'BooksController.update');
@@ -18,6 +20,9 @@ Route_1.default.group(() => {
     Route_1.default.post('/typebooks', 'TypebooksController.store');
     Route_1.default.patch('/typebooks/:id', 'TypebooksController.update');
     Route_1.default.delete('/typebooks/:id', 'TypebooksController.destroy');
+    Route_1.default.get('/workforce/:resource', 'WorkforceController.index');
+    Route_1.default.post('/workforce/:resource', 'WorkforceController.store');
+    Route_1.default.patch('/workforce/:resource/:id', 'WorkforceController.update');
     Route_1.default.get('/lgpd/settings', 'LgpdController.settings');
     Route_1.default.put('/lgpd/settings', 'LgpdController.saveSettings');
     Route_1.default.get('/lgpd/users', 'LgpdController.users');
@@ -245,18 +250,18 @@ Route_1.default.group(() => {
     Route_1.default.resource('/people', 'PeopleController').apiOnly();
     Route_1.default.resource('/married-certificates', 'MarriedCertificatesController')
         .apiOnly();
-    Route_1.default.post('/order-certificates/birth/document-extract', 'BirthDocumentExtractionsController.store').middleware('auth');
-    Route_1.default.post('/order-certificates/death/document-extract', 'BirthDocumentExtractionsController.storeDeath').middleware('auth');
-    Route_1.default.post('/order-certificates/marriage/document-extract', 'MarriageDocumentExtractionsController.store').middleware('auth');
+    Route_1.default.post('/order-certificates/birth/document-extract', 'BirthDocumentExtractionsController.store').middleware('order_certificate_access');
+    Route_1.default.post('/order-certificates/death/document-extract', 'BirthDocumentExtractionsController.storeDeath').middleware('order_certificate_access');
+    Route_1.default.post('/order-certificates/marriage/document-extract', 'MarriageDocumentExtractionsController.store').middleware('order_certificate_access');
     Route_1.default.get('/order-certificates/public/marriage-link', 'PublicOrderCertificatesController.manageMarriageLink').middleware('auth');
     Route_1.default.patch('/order-certificates/public/marriage-link', 'PublicOrderCertificatesController.toggleMarriageLink').middleware('auth');
     Route_1.default.get('/order-certificates/public/:type/link', 'PublicOrderCertificatesController.manageVitalLink').middleware('auth');
     Route_1.default.patch('/order-certificates/public/:type/link', 'PublicOrderCertificatesController.toggleVitalLink').middleware('auth');
-    Route_1.default.post('/order-certificates/birth-mobile-captures', 'BirthMobileCapturesController.create').middleware('auth');
-    Route_1.default.get('/order-certificates/birth-mobile-captures/:id', 'BirthMobileCapturesController.index').middleware('auth');
-    Route_1.default.get('/order-certificates/birth-mobile-captures/:id/files/:fileId', 'BirthMobileCapturesController.download').middleware('auth');
-    Route_1.default.delete('/order-certificates/birth-mobile-captures/:id/files/:fileId', 'BirthMobileCapturesController.deleteFile').middleware('auth');
-    Route_1.default.delete('/order-certificates/birth-mobile-captures/:id', 'BirthMobileCapturesController.destroy').middleware('auth');
+    Route_1.default.post('/order-certificates/birth-mobile-captures', 'BirthMobileCapturesController.create').middleware('order_certificate_access');
+    Route_1.default.get('/order-certificates/birth-mobile-captures/:id', 'BirthMobileCapturesController.index').middleware('order_certificate_access');
+    Route_1.default.get('/order-certificates/birth-mobile-captures/:id/files/:fileId', 'BirthMobileCapturesController.download').middleware('order_certificate_access');
+    Route_1.default.delete('/order-certificates/birth-mobile-captures/:id/files/:fileId', 'BirthMobileCapturesController.deleteFile').middleware('order_certificate_access');
+    Route_1.default.delete('/order-certificates/birth-mobile-captures/:id', 'BirthMobileCapturesController.destroy').middleware('order_certificate_access');
     Route_1.default.get('/public/birth-mobile-captures', 'BirthMobileCapturesController.showPublic');
     Route_1.default.post('/public/birth-mobile-captures/files', 'BirthMobileCapturesController.uploadPublic');
     Route_1.default.delete('/public/birth-mobile-captures/files', 'BirthMobileCapturesController.resetPublicFile');
@@ -266,10 +271,15 @@ Route_1.default.group(() => {
     Route_1.default.get('/public/order-certificates/:type/:token', 'PublicOrderCertificatesController.showVital');
     Route_1.default.post('/public/order-certificates/:type/:token/visionocr', 'PublicOrderCertificatesController.visionOcrVitalDocument');
     Route_1.default.post('/public/order-certificates/:type/:token', 'PublicOrderCertificatesController.storeVital');
-    Route_1.default.get('/order-certificates/:id/document-images', 'OrderCertificatesController.documentImages');
-    Route_1.default.post('/order-certificates/:id/inactivate', 'OrderCertificatesController.inactivate');
+    Route_1.default.get('/order-certificates/:id/document-images', 'OrderCertificatesController.documentImages').middleware('order_certificate_access');
+    Route_1.default.post('/order-certificates/:id/inactivate', 'OrderCertificatesController.inactivate').middleware('order_certificate_access');
     Route_1.default.get('/order-certificates/reports/averbation-labels', 'OrderCertificatesController.averbationLabelsReport');
-    Route_1.default.resource('/order-certificates', 'OrderCertificatesController').apiOnly();
+    Route_1.default.resource('/order-certificates', 'OrderCertificatesController').apiOnly()
+        .middleware({
+        show: ['order_certificate_access'],
+        store: ['order_certificate_access'],
+        update: ['order_certificate_access'],
+    });
     Route_1.default.get('/imagecertificates/married/:marriedCertificateId', 'ImageCertificatesController.index').middleware('auth');
     Route_1.default.get('/imagecertificates/born/:bornCertificateId', 'ImageCertificatesController.index').middleware('auth');
     Route_1.default.get('/imagecertificates/death/:deathCertificateId', 'ImageCertificatesController.index').middleware('auth');
@@ -278,7 +288,7 @@ Route_1.default.group(() => {
     Route_1.default.get('/imagecertificates/communication/:communicationCertificateId', 'ImageCertificatesController.index').middleware('auth');
     Route_1.default.get('/imagecertificates/:id/open', 'ImageCertificatesController.show').middleware('auth');
     Route_1.default.post('/imagecertificates/:id/visionocr', 'ImageCertificatesController.visionOcr').middleware('auth');
-    Route_1.default.post('/imagecertificates/uploads', 'ImageCertificatesController.store');
+    Route_1.default.post('/imagecertificates/uploads', 'ImageCertificatesController.store').middleware('order_certificate_access');
     Route_1.default.get('/services', 'ServicesController.index');
     Route_1.default.get('/services/:id', 'ServicesController.show');
     Route_1.default.post('/services', 'ServicesController.store').middleware('service_menu_permission:51');
