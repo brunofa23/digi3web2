@@ -1,5 +1,6 @@
 import type { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
 import User from 'App/Models/User'
+import AnnouncementDismissal from 'App/Models/AnnouncementDismissal'
 import BadRequest from 'App/Exceptions/BadRequestException'
 import validations from 'App/Services/Validations/validations'
 import UserValidator from 'App/Validators/UserValidator'
@@ -7,6 +8,37 @@ import { DateTime } from 'luxon'
 import Usergroup from 'App/Models/Usergroup'
 
 export default class UsersController {
+  public async announcementStatus({ auth, params, response }: HttpContextContract) {
+    const user = await auth.use('api').authenticate()
+    if (!/^[a-z0-9_]{1,100}$/.test(params.announcementKey)) {
+      return response.badRequest({ message: 'Identificação de anúncio inválida.' })
+    }
+    const dismissal = await AnnouncementDismissal.query()
+      .where('companies_id', user.companies_id)
+      .where('user_id', user.id)
+      .where('announcement_key', params.announcementKey)
+      .first()
+    return { dismissed: !!dismissal }
+  }
+
+  public async dismissAnnouncement({ auth, params, response }: HttpContextContract) {
+    const user = await auth.use('api').authenticate()
+    if (!/^[a-z0-9_]{1,100}$/.test(params.announcementKey)) {
+      return response.badRequest({ message: 'Identificação de anúncio inválida.' })
+    }
+    try {
+      await AnnouncementDismissal.firstOrCreate({
+        companies_id: user.companies_id,
+        user_id: user.id,
+        announcement_key: params.announcementKey,
+      })
+    } catch (error) {
+      // Confirmações simultâneas da mesma preferência são idempotentes.
+      if (error.code !== 'ER_DUP_ENTRY') throw error
+    }
+    return { dismissed: true }
+  }
+
   private parseAccessImageDate(accessImage: any) {
     if (DateTime.isDateTime(accessImage)) {
       return accessImage

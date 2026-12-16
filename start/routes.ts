@@ -5,6 +5,9 @@ Route.group(() => {
     return { hello: 'Sistema de Gerenciamento de Imagens - v111 - UTILIZANDO DOCKERFILE' }
   })//.middleware('level_permission:1')
 
+  Route.get('/me/announcements/:announcementKey', 'UsersController.announcementStatus').middleware('auth')
+  Route.put('/me/announcements/:announcementKey/dismiss', 'UsersController.dismissAnnouncement').middleware('auth')
+
   //BOOK
   Route.get("/books", 'BooksController.index')//.middleware("level_permission:get")
   Route.post("/books", 'BooksController.store')//.middleware("level_permission:post")
