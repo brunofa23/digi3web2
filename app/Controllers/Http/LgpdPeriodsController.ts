@@ -6,6 +6,7 @@ import Company from 'App/Models/Company'
 import LgpdPeriod from 'App/Models/LgpdPeriod'
 import LgpdEntry from 'App/Models/LgpdEntry'
 import LgpdEntryEvent from 'App/Models/LgpdEntryEvent'
+import LgpdEntryMeeting from 'App/Models/LgpdEntryMeeting'
 import LgpdEntryParameter from 'App/Models/LgpdEntryParameter'
 import LgpdParameter from 'App/Models/LgpdParameter'
 import LgpdPeriodService from 'App/Services/Lgpd/LgpdPeriodService'
@@ -13,7 +14,7 @@ import AuditLogger from 'App/Services/Audit/AuditLogger'
 import { verifyPermission } from 'App/Services/util'
 import { DateTime } from 'luxon'
 
-const selectionCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING']
+const selectionCategories = ['DOCUMENT_LOCATION', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'INCIDENT', 'ACTION_PLAN', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING', 'REPORT']
 
 export default class LgpdPeriodsController {
   private async context(auth: HttpContextContract['auth']) {
@@ -75,8 +76,9 @@ export default class LgpdPeriodsController {
     const period = await this.period(Number(params.id), company.id)
     const page = Math.max(1, Number(request.input('page', 1)) || 1)
     const rows = await LgpdEntry.query().where('period_id', period.id)
-      .preload('parameters').preload('events', query => query.orderBy('event_date'))
+      .preload('meetings', query => query.orderBy('meeting_date').orderBy('meeting_time').orderBy('id')).preload('parameters').preload('events', query => query.orderBy('event_date'))
       .orderBy('participant_name').orderBy('activity_name').paginate(page, 50)
+    if (period.status !== 'CLOSED') await LgpdPeriodService.fillParticipantDetails(rows.all(), company.id)
     return response.ok({ period, entries: rows.serialize() })
   }
 
@@ -93,8 +95,16 @@ export default class LgpdPeriodsController {
       monitoring_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
       incident_prevention_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
       data_protection_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
+      action_plan_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
+      incident_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
       security_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
+      collection_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
       notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]),
+      meetings: schema.array.optional([rules.maxLength(100)]).members(schema.object().members({
+        description: schema.string({ trim: true }, [rules.maxLength(1000)]),
+        meeting_date: schema.date({ format: 'yyyy-MM-dd' }),
+        meeting_time: schema.string({ trim: true }, [rules.regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)]),
+      })),
       parameter_ids: schema.array.optional().members(schema.number([rules.unsigned()])),
     }) })
     const { entry, period } = await this.entry(Number(params.id), company.id)
@@ -121,18 +131,26 @@ export default class LgpdPeriodsController {
         ...(body.monitoring_notes !== undefined ? { monitoring_notes: body.monitoring_notes } : {}),
         ...(body.incident_prevention_notes !== undefined ? { incident_prevention_notes: body.incident_prevention_notes } : {}),
         ...(body.data_protection_notes !== undefined ? { data_protection_notes: body.data_protection_notes } : {}),
+        ...(body.action_plan_notes !== undefined ? { action_plan_notes: body.action_plan_notes } : {}),
+        ...(body.incident_notes !== undefined ? { incident_notes: body.incident_notes } : {}),
         ...(body.security_notes !== undefined ? { security_notes: body.security_notes } : {}),
+        ...(body.collection_notes !== undefined ? { collection_notes: body.collection_notes } : {}),
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
         status: 'COMPLETED', reviewed_by: null, reviewed_at: null,
       })
+      await LgpdPeriodService.fillParticipantDetails([locked], company.id, trx)
       await locked.save()
+      if (body.meetings !== undefined) {
+        await LgpdEntryMeeting.query({ client: trx }).where('entry_id', entry.id).delete()
+        if (body.meetings.length) await LgpdEntryMeeting.createMany(body.meetings.map(item => ({ ...item, entry_id: entry.id })), { client: trx })
+      }
       if (ids !== undefined) {
         await LgpdEntryParameter.query({ client: trx }).where('entry_id', entry.id).delete()
         if (ids.length) await trx.table('lgpd_entry_parameters').insert(ids.map(parameterId => ({ entry_id: entry.id, parameter_id: parameterId, created_at: new Date(), updated_at: new Date() })))
       }
     })
     await AuditLogger.record(ctx, { companiesId: company.id, userId: user.id, action: 'update', entityTable: 'lgpd_entries', entityId: entry.id, changedFields: Object.keys(body) })
-    return response.ok(await LgpdEntry.query().where('id', entry.id).preload('parameters').preload('events').firstOrFail())
+    return response.ok(await LgpdEntry.query().where('id', entry.id).preload('meetings', query => query.orderBy('meeting_date').orderBy('meeting_time').orderBy('id')).preload('parameters').preload('events').firstOrFail())
   }
 
   public async reviewEntry(ctx: HttpContextContract) {
@@ -141,6 +159,7 @@ export default class LgpdPeriodsController {
     const { entry, period } = await this.entry(Number(params.id), company.id)
     if (period.status === 'CLOSED') throw new BadRequest('Competência fechada.', 409, 'lgpd_period_closed')
     if (entry.status === 'PENDING') throw new BadRequest('Preencha o registro antes de revisar.', 422, 'lgpd_entry_pending')
+    await LgpdPeriodService.fillParticipantDetails([entry], company.id)
     entry.merge({ status: 'REVIEWED', reviewed_by: user.id, reviewed_at: DateTime.now() })
     await entry.save()
     await AuditLogger.record(ctx, { companiesId: company.id, userId: user.id, action: 'review', entityTable: 'lgpd_entries', entityId: entry.id })

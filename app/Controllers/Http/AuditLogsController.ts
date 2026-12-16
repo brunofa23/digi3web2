@@ -68,19 +68,18 @@ export default class AuditLogsController {
       ])
 
       const maxLimit = Math.min(Number(limit) || 200, 500)
-      const effectiveCompanyId = authenticate.superuser && companies_id
-        ? companies_id
-        : authenticate.companies_id
+      const canViewAllCompanies = Boolean(authenticate.superuser) && Number(authenticate.companies_id) === 1
+      const effectiveCompanyId = canViewAllCompanies ? companies_id : authenticate.companies_id
       const query = AuditLog.query()
         .orderBy('created_at', 'desc')
         .limit(maxLimit)
 
-      query.where('companies_id', effectiveCompanyId)
+      if (effectiveCompanyId) query.where('companies_id', effectiveCompanyId)
 
       if (user_id) {
         const user = await User.query()
           .where('id', user_id)
-          .andWhere('companies_id', effectiveCompanyId)
+          .if(effectiveCompanyId, builder => builder.andWhere('companies_id', effectiveCompanyId))
           .first()
 
         if (!user) return response.status(200).send([])
@@ -124,13 +123,13 @@ export default class AuditLogsController {
       const companies = companyIds.length
         ? await Company.query().whereIn('id', companyIds as number[]).select('id', 'name', 'shortname')
         : []
-      const typebooks = typebookIds.length
+      const typebooks = typebookIds.length && effectiveCompanyId
         ? await Typebook.query()
           .where('companies_id', effectiveCompanyId)
           .whereIn('id', typebookIds as number[])
           .select('id', 'name')
         : []
-      const bookrecords = bookrecordIds.length
+      const bookrecords = bookrecordIds.length && effectiveCompanyId
         ? await Bookrecord.query()
           .where('companies_id', effectiveCompanyId)
           .whereIn('id', bookrecordIds as number[])

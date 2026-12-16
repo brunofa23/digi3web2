@@ -531,6 +531,17 @@ export default class OrderCertificatesController {
     trx: TransactionClientContract
   ): Promise<number> {
     try {
+      const existingId = this.toNumber(marriedData.id)
+      const existingCertificate = existingId
+        ? await MarriedCertificate.query({ client: trx })
+          .where('id', existingId).where('companiesId', companiesId).first()
+        : null
+      if (existingId && !existingCertificate) {
+        throw new BadRequestException('Certidão de casamento não encontrada para esta empresa.', 422, 'marriage_certificate_link_invalid')
+      }
+      const marriedCertificate = existingCertificate ?? new MarriedCertificate()
+      marriedCertificate.useTransaction(trx)
+
       const groom = await this.upsertPerson(marriedData.groom, companiesId, trx)
       if (!groom) throw new Error('Groom (noivo) é obrigatório')
 
@@ -546,9 +557,7 @@ export default class OrderCertificatesController {
       const witness1 = await this.upsertPerson(marriedData.witness1, companiesId, trx)
       const witness2 = await this.upsertPerson(marriedData.witness2, companiesId, trx)
 
-      const marriedCertificate = await MarriedCertificate.updateOrCreate(
-        { id: marriedData.id },
-        {
+      marriedCertificate.merge({
           companiesId,
           usrId: usrId ?? null,
 
@@ -606,9 +615,8 @@ export default class OrderCertificatesController {
 
           inactive: marriedData.inactive ?? false,
           statusForm: marriedData.statusForm ?? '',
-        },
-        { client: trx }
-      )
+      })
+      await marriedCertificate.save()
 
       return marriedCertificate.id
     } catch (error) {
@@ -708,6 +716,17 @@ export default class OrderCertificatesController {
     publicSubmission = false
   ): Promise<number> {
     try {
+      const bornCertificateId = publicSubmission ? null : this.toNumber(bornData.id)
+      const existingCertificate = bornCertificateId
+        ? await BornCertificate.query({ client: trx })
+          .where('id', bornCertificateId).where('companiesId', companiesId).first()
+        : null
+      if (bornCertificateId && !existingCertificate) {
+        throw new BadRequestException('Certidão de nascimento não encontrada para esta empresa.', 422, 'birth_certificate_link_invalid')
+      }
+      const bornCertificate = existingCertificate ?? new BornCertificate()
+      bornCertificate.useTransaction(trx)
+
       const registered = await this.upsertPerson(bornData.registered, companiesId, trx, publicSubmission)
       if (!registered) throw new Error('Registered (registrado) é obrigatório')
 
@@ -723,16 +742,6 @@ export default class OrderCertificatesController {
         : null
       const declarant = await this.upsertPerson(bornData.declarant, companiesId, trx, publicSubmission)
 
-      const bornCertificateId = publicSubmission ? null : this.toNumber(bornData.id)
-
-      let bornCertificate: BornCertificate
-      if (bornCertificateId) {
-        bornCertificate = await BornCertificate.findOrFail(bornCertificateId, { client: trx })
-      } else {
-        bornCertificate = new BornCertificate()
-      }
-
-      bornCertificate.useTransaction(trx)
       bornCertificate.merge({
         companiesId,
         usrId: usrId ?? null,
@@ -830,6 +839,17 @@ export default class OrderCertificatesController {
     publicSubmission = false
   ): Promise<number> {
     try {
+      const deathCertificateId = publicSubmission ? null : this.toNumber(deathData.id)
+      const existingCertificate = deathCertificateId
+        ? await DeathCertificate.query({ client: trx })
+          .where('id', deathCertificateId).where('companiesId', companiesId).first()
+        : null
+      if (deathCertificateId && !existingCertificate) {
+        throw new BadRequestException('Certidão de óbito não encontrada para esta empresa.', 422, 'death_certificate_link_invalid')
+      }
+      const deathCertificate = existingCertificate ?? new DeathCertificate()
+      deathCertificate.useTransaction(trx)
+
       const deceasedUnknown = this.toBoolean(deathData.deceasedUnknown)
       const deceasedData = deathData.deceased
         ? {
@@ -850,16 +870,6 @@ export default class OrderCertificatesController {
       const filiation2 = await this.upsertPerson(deathData.filiation2, companiesId, trx, publicSubmission)
       const declarant = await this.upsertPerson(deathData.declarant, companiesId, trx, publicSubmission)
 
-      const deathCertificateId = publicSubmission ? null : this.toNumber(deathData.id)
-      let deathCertificate: DeathCertificate
-
-      if (deathCertificateId) {
-        deathCertificate = await DeathCertificate.findOrFail(deathCertificateId, { client: trx })
-      } else {
-        deathCertificate = new DeathCertificate()
-      }
-
-      deathCertificate.useTransaction(trx)
       deathCertificate.merge({
         companiesId,
         usrId: usrId ?? null,
@@ -1708,6 +1718,7 @@ export default class OrderCertificatesController {
       const mandates = await MandateCertificate.query()
         .where('companiesId', authenticate.companies_id)
         .whereIn('id', mandateCertificateIds)
+        .select(['id', 'registered_data', 'applicant_name'])
       mandates.forEach((mandate) => mandateCertificates.set(mandate.id, mandate.toJSON()))
     }
 
@@ -1715,6 +1726,7 @@ export default class OrderCertificatesController {
       const communications = await CommunicationCertificate.query()
         .where('companiesId', authenticate.companies_id)
         .whereIn('id', communicationCertificateIds)
+        .select(['id', 'registered_name'])
       communications.forEach((communication) => communicationCertificates.set(communication.id, communication.toJSON()))
     }
 
@@ -2445,6 +2457,7 @@ export default class OrderCertificatesController {
 
       return response.created(orderCertificate)
     } catch (error: any) {
+      if (['marriage_certificate_link_invalid', 'birth_certificate_link_invalid', 'death_certificate_link_invalid'].includes(error.code)) throw error
       if (error.code === 'certificate_initial_verification_missing') return response.status(422).send({ message: error.message })
       if (String(error.message || '').startsWith('Averbações:')) return response.status(422).send({ message: error.message })
       if (String(error.message || '').startsWith('Mandado:')) return response.status(422).send({ message: error.message })
@@ -2504,6 +2517,27 @@ export default class OrderCertificatesController {
         if (lockedOrder.inactive) {
           throw new BadRequestException('Formulário inativo não pode ser alterado.', 409, 'order_certificate_inactive')
         }
+        if ((bookId === 2 || lockedOrder.bookId === 2) && bookId !== lockedOrder.bookId) {
+          throw new BadRequestException('Não é permitido alterar o tipo deste pedido.', 422, 'marriage_certificate_link_invalid')
+        }
+        if (bookId === 2 && (!lockedOrder.certificateId ||
+          (certificateIdFromBody !== null && certificateIdFromBody !== lockedOrder.certificateId))) {
+          throw new BadRequestException('O vínculo da certidão de casamento não pode ser alterado.', 422, 'marriage_certificate_link_invalid')
+        }
+        if ((bookId === 3 || lockedOrder.bookId === 3) && bookId !== lockedOrder.bookId) {
+          throw new BadRequestException('Não é permitido alterar o tipo deste pedido.', 422, 'birth_certificate_link_invalid')
+        }
+        if (bookId === 3 && (!lockedOrder.certificateId ||
+          (certificateIdFromBody !== null && certificateIdFromBody !== lockedOrder.certificateId))) {
+          throw new BadRequestException('O vínculo da certidão de nascimento não pode ser alterado.', 422, 'birth_certificate_link_invalid')
+        }
+        if ((bookId === 4 || lockedOrder.bookId === 4) && bookId !== lockedOrder.bookId) {
+          throw new BadRequestException('Não é permitido alterar o tipo deste pedido.', 422, 'death_certificate_link_invalid')
+        }
+        if (bookId === 4 && (!lockedOrder.certificateId ||
+          (certificateIdFromBody !== null && certificateIdFromBody !== lockedOrder.certificateId))) {
+          throw new BadRequestException('O vínculo da certidão de óbito não pode ser alterado.', 422, 'death_certificate_link_invalid')
+        }
         orderCertificate.useTransaction(trx)
 
         // ⚠️ não zera certificateId se não veio no body
@@ -2512,7 +2546,8 @@ export default class OrderCertificatesController {
           companiesId: user.companies_id,
           typeCertificate: typeCertificate ?? undefined,
         }
-        if (certificateIdFromBody !== null) patch.certificateId = certificateIdFromBody
+        if ([2, 3, 4].includes(bookId)) patch.certificateId = lockedOrder.certificateId
+        else if (certificateIdFromBody !== null) patch.certificateId = certificateIdFromBody
         for (const [camel, snake, column] of [
           ['imageTypebookId', 'image_typebook_id', 'imageTypebookId'],
           ['imageBook', 'image_book', 'imageBook'],
@@ -2546,6 +2581,11 @@ export default class OrderCertificatesController {
           const parsedMarriage = this.parseJsonFieldOrFail(response, body.marriedCertificate, 'marriedCertificate')
           if (!parsedMarriage) return
 
+          const marriedCertificateId = this.toNumber(parsedMarriage.id)
+          if (marriedCertificateId !== null && marriedCertificateId !== lockedOrder.certificateId) {
+            throw new BadRequestException('A certidão de casamento informada não pertence a este pedido.', 422, 'marriage_certificate_link_invalid')
+          }
+          parsedMarriage.id = lockedOrder.certificateId
           await this.saveMarriage(parsedMarriage, user.companies_id, user.id, trx)
         }
 
@@ -2567,24 +2607,13 @@ export default class OrderCertificatesController {
             },
           })
 
-          const bornCertificateId =
-            this.toNumber(body.certificateId ?? body.certificate_id) ??
-            orderCertificate.certificateId ??
-            this.toNumber(parsedBorn?.id)
-
-          if (!bornCertificateId) {
-            return response.badRequest({
-              message: 'Não foi possível determinar o ID da certidão (nascimento). Envie certificateId ou garanta o vínculo no pedido.',
-            })
+          const bornCertificateId = this.toNumber(parsedBorn.id)
+          if (bornCertificateId !== null && bornCertificateId !== lockedOrder.certificateId) {
+            throw new BadRequestException('A certidão de nascimento informada não pertence a este pedido.', 422, 'birth_certificate_link_invalid')
           }
 
-          parsedBorn.id = bornCertificateId
-          const savedBornId = await this.saveBorn(parsedBorn, user.companies_id, user.id, trx)
-
-          if (!orderCertificate.certificateId) {
-            orderCertificate.certificateId = savedBornId
-            await orderCertificate.save()
-          }
+          parsedBorn.id = lockedOrder.certificateId
+          await this.saveBorn(parsedBorn, user.companies_id, user.id, trx)
         }
 
         // Atualiza ÓBITO
@@ -2608,25 +2637,14 @@ export default class OrderCertificatesController {
             })
           }
 
-          const deathCertificateId =
-            this.toNumber(body.certificateId ?? body.certificate_id) ??
-            orderCertificate.certificateId ??
-            this.toNumber(parsedDeath?.id)
-
-          if (!deathCertificateId) {
-            return response.badRequest({
-              message: 'Não foi possível determinar o ID da certidão (óbito). Envie certificateId ou garanta o vínculo no pedido.',
-            })
+          const deathCertificateId = this.toNumber(parsedDeath.id)
+          if (deathCertificateId !== null && deathCertificateId !== lockedOrder.certificateId) {
+            throw new BadRequestException('A certidão de óbito informada não pertence a este pedido.', 422, 'death_certificate_link_invalid')
           }
 
-          parsedDeath.id = deathCertificateId
+          parsedDeath.id = lockedOrder.certificateId
           parsedDeath.deceased = deceased
-          const savedDeathId = await this.saveDeath(parsedDeath, user.companies_id, user.id, trx)
-
-          if (!orderCertificate.certificateId) {
-            orderCertificate.certificateId = savedDeathId
-            await orderCertificate.save()
-          }
+          await this.saveDeath(parsedDeath, user.companies_id, user.id, trx)
         }
 
         // ✅ Atualiza 2ª via
@@ -2808,7 +2826,7 @@ export default class OrderCertificatesController {
 
       return orderCertificate
     } catch (error: any) {
-      if (error.code === 'order_certificate_inactive') throw error
+      if (['order_certificate_inactive', 'marriage_certificate_link_invalid', 'birth_certificate_link_invalid', 'death_certificate_link_invalid'].includes(error.code)) throw error
       if (String(error.message || '').startsWith('Averbações:')) return response.status(422).send({ message: error.message })
       if (String(error.message || '').startsWith('Mandado:')) return response.status(422).send({ message: error.message })
       if (String(error.message || '').startsWith('Comunicação:')) return response.status(422).send({ message: error.message })

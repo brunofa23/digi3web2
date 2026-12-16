@@ -4,6 +4,8 @@ import Company from 'App/Models/Company'
 import LgpdDpo from 'App/Models/LgpdDpo'
 import LgpdPeriod from 'App/Models/LgpdPeriod'
 import LgpdEntry from 'App/Models/LgpdEntry'
+import JobRole from 'App/Models/JobRole'
+import Department from 'App/Models/Department'
 import LgpdParameter from 'App/Models/LgpdParameter'
 import LgpdParticipantActivity from 'App/Models/LgpdParticipantActivity'
 import LgpdEntryParameter from 'App/Models/LgpdEntryParameter'
@@ -11,6 +13,26 @@ import LgpdEntryParameter from 'App/Models/LgpdEntryParameter'
 const copyCategories = ['DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'PROCESSING_TYPE', 'RISK_SCALE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING']
 
 export default class LgpdPeriodService {
+  public static async fillParticipantDetails(entries: LgpdEntry[], companyId: number, trx?: any) {
+    if (!entries.length) return
+    const links = await LgpdParticipantActivity.query({ client: trx })
+      .where('company_id', companyId).whereIn('id', entries.map(entry => entry.participant_activity_id))
+      .preload('participant', query => query.where('company_id', companyId))
+    const jobIds = links.map(link => link.participant?.job_role_id).filter(Boolean) as number[]
+    const departmentIds = links.map(link => link.participant?.department_id).filter(Boolean) as number[]
+    const jobs = jobIds.length ? await JobRole.query({ client: trx }).where('company_id', companyId).whereIn('id', jobIds) : []
+    const departments = departmentIds.length ? await Department.query({ client: trx }).where('company_id', companyId).whereIn('id', departmentIds) : []
+    const jobNames = new Map(jobs.map(item => [item.id, item.name]))
+    const departmentNames = new Map(departments.map(item => [item.id, item.name]))
+    const participants = new Map(links.map(link => [link.id, link.participant]))
+    for (const entry of entries) {
+      const participant = participants.get(entry.participant_activity_id)
+      if (!participant) continue
+      entry.job_role_name = jobNames.get(participant.job_role_id || 0) || null
+      entry.department_name = departmentNames.get(participant.department_id || 0) || null
+    }
+  }
+
   public static async importParticipants(period: LgpdPeriod, trx: any) {
     const links = await LgpdParticipantActivity.query({ client: trx })
       .where('company_id', period.company_id).where('active', true)
@@ -20,17 +42,20 @@ export default class LgpdPeriodService {
       .preload('activity')
     const existing = await LgpdEntry.query({ client: trx }).where('period_id', period.id).select('participant_activity_id')
     const existingIds = new Set(existing.map(item => item.participant_activity_id))
-    const parameterIds = links.flatMap(link => [link.participant.job_role_id, link.participant.department_id]).filter(Boolean) as number[]
-    const parameters = parameterIds.length ? await LgpdParameter.query({ client: trx }).whereIn('id', parameterIds).where('company_id', period.company_id) : []
-    const names = new Map(parameters.map(item => [item.id, item.name]))
+    const jobIds = links.map(link => link.participant.job_role_id).filter(Boolean) as number[]
+    const departmentIds = links.map(link => link.participant.department_id).filter(Boolean) as number[]
+    const jobs = jobIds.length ? await JobRole.query({ client: trx }).where('company_id', period.company_id).whereIn('id', jobIds) : []
+    const departments = departmentIds.length ? await Department.query({ client: trx }).where('company_id', period.company_id).whereIn('id', departmentIds) : []
+    const jobNames = new Map(jobs.map(item => [item.id, item.name]))
+    const departmentNames = new Map(departments.map(item => [item.id, item.name]))
     const rows = links.filter(link => !existingIds.has(link.id)).map(link => ({
       period_id: period.id,
       participant_activity_id: link.id,
       participant_name: link.participant.name || link.participant.user?.name || link.participant.employee?.name || `Participante ${link.participant.id}`,
       participant_type: link.participant.type,
       activity_name: link.activity.name || `Atividade ${link.activity.id}`,
-      job_role_name: names.get(link.participant.job_role_id || 0) || null,
-      department_name: names.get(link.participant.department_id || 0) || null,
+      job_role_name: jobNames.get(link.participant.job_role_id || 0) || null,
+      department_name: departmentNames.get(link.participant.department_id || 0) || null,
       physical_document: false,
       digital_document: false,
       retention_type: 'UNDEFINED',

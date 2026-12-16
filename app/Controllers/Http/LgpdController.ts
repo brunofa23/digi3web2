@@ -3,7 +3,9 @@ import { schema, rules } from '@ioc:Adonis/Core/Validator'
 import BadRequest from 'App/Exceptions/BadRequestException'
 import Company from 'App/Models/Company'
 import User from 'App/Models/User'
-import FinEmp from 'App/Models/FinEmp'
+import Employee from 'App/Models/Employee'
+import JobRole from 'App/Models/JobRole'
+import Department from 'App/Models/Department'
 import LgpdSetting from 'App/Models/LgpdSetting'
 import LgpdDpo from 'App/Models/LgpdDpo'
 import LgpdParameter from 'App/Models/LgpdParameter'
@@ -13,7 +15,7 @@ import LgpdParticipantActivity from 'App/Models/LgpdParticipantActivity'
 import { verifyPermission } from 'App/Services/util'
 import AuditLogger from 'App/Services/Audit/AuditLogger'
 
-const categories = ['JOB_ROLE', 'DEPARTMENT', 'SERVICE', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING', 'PROCESSING_TYPE', 'RISK_SCALE']
+const categories = ['SERVICE', 'DOCUMENT_LOCATION', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'INCIDENT', 'ACTION_PLAN', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING', 'REPORT', 'PROCESSING_TYPE', 'RISK_SCALE']
 const legalBases = ['CONSENT', 'LEGAL_OBLIGATION', 'PUBLIC_POLICY', 'RESEARCH', 'CONTRACT', 'LEGAL_CLAIMS', 'LIFE_PROTECTION', 'HEALTH_PROTECTION', 'LEGITIMATE_INTEREST', 'CREDIT_PROTECTION']
 const sensitiveBases = ['CONSENT', 'LEGAL_OBLIGATION', 'PUBLIC_POLICY', 'RESEARCH', 'LEGAL_CLAIMS', 'LIFE_PROTECTION', 'HEALTH_PROTECTION', 'FRAUD_PREVENTION']
 const models = { dpos: LgpdDpo, parameters: LgpdParameter, participants: LgpdParticipant, activities: LgpdActivity, links: LgpdParticipantActivity }
@@ -31,7 +33,7 @@ export default class LgpdController {
   }
 
   private model(resource: string) {
-    if (!(resource in models)) throw new BadRequest('Cadastro LGPD inválido.', 404, 'lgpd_resource')
+    if (!Object.prototype.hasOwnProperty.call(models, resource)) throw new BadRequest('Cadastro LGPD inválido.', 404, 'lgpd_resource')
     return models[resource as Resource]
   }
 
@@ -42,7 +44,7 @@ export default class LgpdController {
     const fields: any = {
       dpos: { name: text(120), email: schema.string({ trim: true }, [rules.email(), rules.maxLength(255)]), phone: optionalText(30), user_id: id(), start_date: schema.date(), end_date: schema.date.nullableAndOptional(), active: schema.boolean.optional() },
       parameters: { category: schema.enum(categories), name: text(120), description: optionalText(), active: schema.boolean.optional() },
-      participants: { user_id: id(), fin_emp_id: id(), name: optionalText(120), type: schema.enum(['INTERNAL', 'THIRD_PARTY']), legal_role: schema.enum.nullableAndOptional(['CONTROLADOR', 'OPERADOR', 'CONTROLADOR_CONJUNTO', 'NAO_APLICAVEL', 'A_CLASSIFICAR']), job_role_id: id(), department_id: id(), active: schema.boolean.optional() },
+      participants: { user_id: id(), employee_id: id(), name: optionalText(120), type: schema.enum(['INTERNAL', 'THIRD_PARTY']), legal_role: schema.enum.nullableAndOptional(['CONTROLADOR', 'OPERADOR', 'CONTROLADOR_CONJUNTO', 'NAO_APLICAVEL', 'A_CLASSIFICAR']), job_role_id: id(), department_id: id(), active: schema.boolean.optional() },
       activities: { name: text(180), purpose: text(5000), legal_basis: schema.enum.nullableAndOptional(legalBases), sensitive_legal_basis: schema.enum.nullableAndOptional(sensitiveBases), data_subject_category: text(120), retention_rule: optionalText(5000), sharing_description: optionalText(5000), international_transfer: schema.boolean.optional(), active: schema.boolean.optional() },
       links: { participant_id: schema.number([rules.unsigned()]), activity_id: schema.number([rules.unsigned()]), service_id: id(), active: schema.boolean.optional() },
     }[resource]
@@ -61,16 +63,25 @@ export default class LgpdController {
     return request.validate({ schema: schema.create(fields) })
   }
 
-  private async checkLinks(resource: string, data: any, companyId: number) {
+  private async checkLinks(resource: string, data: any, companyId: number, current: any = {}) {
     if (data.user_id) {
       const user = await User.query().where('id', data.user_id).where('companies_id', companyId).first()
       if (!user) throw new BadRequest('Usuário não pertence à empresa.', 422, 'lgpd_user_company')
     }
-    if (data.fin_emp_id) {
-      const employee = await FinEmp.query().where('id', data.fin_emp_id).where('companies_id', companyId).where('inactive', false).where('excluded', false).first()
+    if (data.employee_id) {
+      const query = Employee.query().where('id', data.employee_id).where('company_id', companyId)
+      if (data.employee_id !== current.employee_id) query.where('active', true)
+      const employee = await query.first()
       if (!employee) throw new BadRequest('Funcionário não pertence à empresa ou está inativo.', 422, 'lgpd_employee_company')
     }
-    for (const [field, category] of [['job_role_id', 'JOB_ROLE'], ['department_id', 'DEPARTMENT'], ['service_id', 'SERVICE']]) {
+    for (const [field, model] of [['job_role_id', JobRole], ['department_id', Department]] as const) {
+      if (!data[field]) continue
+      const query = model.query().where('id', data[field]).where('company_id', companyId)
+      if (data[field] !== current[field]) query.where('active', true)
+      const record = await query.first()
+      if (!record) throw new BadRequest(`Cadastro ${field} inválido para esta empresa ou inativo.`, 422, 'lgpd_workforce_company')
+    }
+    for (const [field, category] of [['service_id', 'SERVICE']]) {
       if (!data[field]) continue
       const parameter = await LgpdParameter.query().where('id', data[field]).where('company_id', companyId).where('category', category).where('active', true).first()
       if (!parameter) throw new BadRequest(`Parâmetro ${field} inválido.`, 422, 'lgpd_parameter_company')
@@ -108,13 +119,14 @@ export default class LgpdController {
 
   public async employees({ auth, response }: HttpContextContract) {
     const { company } = await this.context(auth)
-    return response.ok(await FinEmp.query().select('id', 'name').where('companies_id', company.id).where('inactive', false).where('excluded', false).orderBy('name'))
+    return response.ok(await Employee.query().select('id', 'name', 'active').where('company_id', company.id).orderBy('name'))
   }
 
   public async index({ auth, params, request, response }: HttpContextContract) {
     const { company } = await this.context(auth)
     const model = this.model(params.resource)
     const query = model.query().where('company_id', company.id)
+    if (params.resource === 'parameters') query.whereNotIn('category', ['JOB_ROLE', 'DEPARTMENT'])
     if (params.resource === 'parameters' && request.input('category')) query.where('category', request.input('category'))
     return response.ok(await query.orderBy('id', 'desc').limit(500))
   }
@@ -126,9 +138,9 @@ export default class LgpdController {
     const data: any = await this.validate(params.resource, request)
     await this.checkLinks(params.resource, data, company.id)
     if (params.resource === 'participants') {
-      if (data.type === 'INTERNAL' && Number(Boolean(data.user_id)) + Number(Boolean(data.fin_emp_id)) !== 1) throw new BadRequest('Selecione um usuário ou funcionário interno.', 422, 'lgpd_internal_user')
-      if (data.type === 'THIRD_PARTY' && (!data.name || data.user_id || data.fin_emp_id)) throw new BadRequest('Informe o nome do terceiro sem vínculo interno.', 422, 'lgpd_third_party')
-      if (data.user_id || data.fin_emp_id) data.name = null
+      if (data.type === 'INTERNAL' && Number(Boolean(data.user_id)) + Number(Boolean(data.employee_id)) !== 1) throw new BadRequest('Selecione um usuário ou funcionário interno.', 422, 'lgpd_internal_user')
+      if (data.type === 'THIRD_PARTY' && (!data.name || data.user_id || data.employee_id)) throw new BadRequest('Informe o nome do terceiro sem vínculo interno.', 422, 'lgpd_third_party')
+      if (data.user_id || data.employee_id) data.name = null
     }
     const item = await model.create({ ...data, company_id: company.id } as any)
     await AuditLogger.record(ctx, { companiesId: company.id, userId: user.id, action: 'create', entityTable: model.table, entityId: item.id, changedFields: Object.keys(data) })
@@ -139,17 +151,20 @@ export default class LgpdController {
     const { auth, params, request, response } = ctx
     const { company, user } = await this.context(auth)
     const model = this.model(params.resource)
-    const item = await model.query().where('id', params.id).where('company_id', company.id).firstOrFail()
+    const query = model.query().where('id', params.id).where('company_id', company.id)
+    if (params.resource === 'parameters') query.whereNotIn('category', ['JOB_ROLE', 'DEPARTMENT'])
+    const item = await query.firstOrFail()
     const data: any = await this.validate(params.resource, request, true)
-    await this.checkLinks(params.resource, data, company.id)
+    await this.checkLinks(params.resource, data, company.id, item.$attributes)
     if (params.resource === 'participants') {
       const type = data.type || item.$attributes.type
       const userId = data.user_id === undefined ? item.$attributes.user_id : data.user_id
-      const employeeId = data.fin_emp_id === undefined ? item.$attributes.fin_emp_id : data.fin_emp_id
+      const employeeId = data.employee_id === undefined ? item.$attributes.employee_id : data.employee_id
       const name = data.name === undefined ? item.$attributes.name : data.name
       if (type === 'INTERNAL' && Number(Boolean(userId)) + Number(Boolean(employeeId)) !== 1) throw new BadRequest('Selecione um usuário ou funcionário interno.', 422, 'lgpd_internal_user')
       if (type === 'THIRD_PARTY' && (!name || userId || employeeId)) throw new BadRequest('Informe o nome do terceiro sem vínculo interno.', 422, 'lgpd_third_party')
       if (userId || employeeId) data.name = null
+      data.fin_emp_id = null
     }
     item.merge(data)
     await item.save()
