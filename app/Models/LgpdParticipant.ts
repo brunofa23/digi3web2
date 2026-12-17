@@ -16,6 +16,7 @@ export default class LgpdParticipant extends BaseModel {
   @column() public legal_role: string | null
   @column() public job_role_id: number | null
   @column() public department_id: number | null
+  @column() public third_party_details: string | null
   @column() public active: boolean
   @column.dateTime({ autoCreate: true }) public createdAt: DateTime
   @column.dateTime({ autoCreate: true, autoUpdate: true }) public updatedAt: DateTime

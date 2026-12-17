@@ -27,6 +27,8 @@ export default class LgpdEntry extends BaseModel {
   @column() public security_notes: string | null
   @column() public action_plan_notes: string | null
   @column() public incident_notes: string | null
+  @column() public collection_frequency: string | null
+  @column() public document_locations: string | null
   @column() public collection_notes: string | null
   @column() public notes: string | null
   @column() public status: string

@@ -86,6 +86,8 @@ export default class LgpdPeriodsController {
     const { auth, params, request, response } = ctx
     const { user, company } = await this.context(auth)
     const body = await request.validate({ schema: schema.create({
+      collection_frequency: schema.enum.nullableAndOptional(['A-DIÁRIA', 'B-SEMANAL', 'C-MENSAL', 'D-ANUAL', 'E-SOB']),
+      document_locations: schema.array.optional([rules.maxLength(6)]).members(schema.enum(['ARQUIVO', 'DIGITAL', 'EXTERNO', 'FÍSICO', 'NUVEM', 'SERVIDOR'])),
       physical_document: schema.boolean.optional(),
       digital_document: schema.boolean.optional(),
       retention_type: schema.enum.optional(['PERMANENT', 'TEMPORARY', 'UNDEFINED']),
@@ -122,8 +124,10 @@ export default class LgpdPeriodsController {
     await Database.transaction(async trx => {
       const locked = await LgpdEntry.query({ client: trx }).where('id', entry.id).forUpdate().firstOrFail()
       locked.merge({
-        ...(body.physical_document !== undefined ? { physical_document: body.physical_document } : {}),
-        ...(body.digital_document !== undefined ? { digital_document: body.digital_document } : {}),
+        ...(body.collection_frequency !== undefined ? { collection_frequency: body.collection_frequency } : {}),
+        ...(body.document_locations !== undefined ? { document_locations: JSON.stringify([...new Set(body.document_locations)]), physical_document: body.document_locations.includes('FÍSICO'), digital_document: body.document_locations.includes('DIGITAL') } : {}),
+        ...(body.document_locations === undefined && body.physical_document !== undefined ? { physical_document: body.physical_document } : {}),
+        ...(body.document_locations === undefined && body.digital_document !== undefined ? { digital_document: body.digital_document } : {}),
         ...(body.retention_type !== undefined ? { retention_type: body.retention_type } : {}),
         ...(body.sensitive_data_status !== undefined ? { sensitive_data_status: body.sensitive_data_status } : {}),
         ...(body.meeting_course !== undefined ? { meeting_course: body.meeting_course } : {}),
@@ -136,9 +140,11 @@ export default class LgpdPeriodsController {
         ...(body.security_notes !== undefined ? { security_notes: body.security_notes } : {}),
         ...(body.collection_notes !== undefined ? { collection_notes: body.collection_notes } : {}),
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
-        status: 'COMPLETED', reviewed_by: null, reviewed_at: null,
+        reviewed_by: null, reviewed_at: null,
       })
       await LgpdPeriodService.fillParticipantDetails([locked], company.id, trx)
+      // Uma seleção isolada não representa documentação substantiva do tratamento.
+      locked.status = locked.collection_notes?.trim() && locked.retention_type !== 'UNDEFINED' && (locked.physical_document || locked.digital_document || (locked.document_locations && JSON.parse(locked.document_locations).length)) ? 'COMPLETED' : 'PENDING'
       await locked.save()
       if (body.meetings !== undefined) {
         await LgpdEntryMeeting.query({ client: trx }).where('entry_id', entry.id).delete()
