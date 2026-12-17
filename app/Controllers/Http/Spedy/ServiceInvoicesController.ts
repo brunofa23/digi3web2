@@ -4,6 +4,7 @@ import fs from 'fs/promises'
 import BadRequestException from 'App/Exceptions/BadRequestException'
 import CompanySpedyIntegration from 'App/Models/CompanySpedyIntegration'
 import SpedyServiceInvoice from 'App/Models/SpedyServiceInvoice'
+import Entity from 'App/Models/Entity'
 import FinAccount from 'App/Models/FinAccount'
 import SpedyNfseExportJob from 'App/Models/SpedyNfseExportJob'
 import { enqueueExport, exportPath } from 'App/Services/Spedy/SpedyNfseExportService'
@@ -226,6 +227,18 @@ export default class ServiceInvoicesController {
     return integration.serviceInvoiceDefaults || {}
   }
 
+  public async receivers({ auth, request }: HttpContextContract) {
+    const user = await this.authenticateWithPermission(auth)
+    const entities = await Entity.query().where('companies_id', this.getIssuerCompanyId(user, request))
+      .if(request.input('entityId'), query => query.where('id', request.input('entityId')))
+      .select('id', 'description', 'responsible', 'email', 'phone', 'cpf', 'cnpj', 'invoice_document_type', 'inactive', 'excluded')
+      .orderBy('description')
+    return entities.map(entity => ({
+      ...entity.serialize({ fields: { omit: ['cpf', 'cnpj'] } }),
+      federalTaxNumber: entity.invoice_document_type ? entity[entity.invoice_document_type] : null,
+    }))
+  }
+
   public async index({ auth, request }: HttpContextContract) {
     const user = await this.authenticateWithPermission(auth)
     const companiesId = this.getIssuerCompanyId(user, request)
@@ -291,9 +304,19 @@ export default class ServiceInvoicesController {
     const environment = request.input('environment', 'sandbox')
     const companiesId = this.getIssuerCompanyId(user, request)
     const integration = await this.getCompanyIntegration(companiesId, environment)
-    if (payload.finAccountId) {
+    const integrationId = payload.integrationId || `digi3-nfse-${companiesId}-${Date.now()}`
+    const existing = await SpedyServiceInvoice.query()
+      .where('companies_id', companiesId).where('integration_id', integrationId).first()
+
+    if (existing && existing.environment !== environment) {
+      throw new BadRequestException('A NFS-e original pertence a outro ambiente.', 400, 'spedy_service_invoice_environment_mismatch')
+    }
+
+    const finAccountId = existing?.finAccountId || payload.finAccountId
+    let finEntityId = existing?.finEntityId || payload.finEntityId
+    if (finAccountId) {
       const account = await FinAccount.query()
-        .where('id', payload.finAccountId)
+        .where('id', finAccountId)
         .where('companies_id', companiesId)
         .where('debit_credit', 'C')
         .whereNotNull('entity_id')
@@ -301,38 +324,43 @@ export default class ServiceInvoicesController {
       if (!account) {
         throw new BadRequestException('Lançamento não encontrado ou não elegível para emissão de NFS-e.', 400, 'spedy_fin_account_invalid')
       }
+      if (finEntityId && finEntityId !== account.entity_id) {
+        throw new BadRequestException('A entidade do lançamento mudou. Confira o tomador antes da emissão.', 409, 'invoice_entity_changed')
+      }
+      finEntityId = account.entity_id
       const linkedInvoice = await SpedyServiceInvoice.query()
         .where('companies_id', companiesId)
-        .where('fin_account_id', payload.finAccountId)
+        .where('fin_account_id', finAccountId)
         .first()
       if (linkedInvoice && linkedInvoice.integrationId !== payload.integrationId) {
         throw new BadRequestException('Este lançamento já possui uma NFS-e vinculada.', 400, 'spedy_fin_account_invoice_exists')
       }
     }
-    const integrationId = payload.integrationId || `digi3-nfse-${companiesId}-${Date.now()}`
     const requestPayload = this.buildPayload(payload, integrationId)
-    const existing = await SpedyServiceInvoice
-      .query()
-      .where('companies_id', companiesId)
-      .where('integration_id', integrationId)
-      .first()
-
-    if (existing && existing.environment !== environment) {
-      throw new BadRequestException('A NFS-e original pertence a outro ambiente.', 400, 'spedy_service_invoice_environment_mismatch')
+    if (finEntityId) {
+      const entity = await Entity.query().where('companies_id', companiesId).where('id', finEntityId).first()
+      const document = entity?.invoice_document_type && entity[entity.invoice_document_type]
+      if (!document) {
+        throw new BadRequestException('Defina o documento da NFS-e no cadastro da entidade.', 422, 'invoice_document_type')
+      }
+      if (payload.receiver?.federalTaxNumber && this.onlyDigits(payload.receiver.federalTaxNumber) !== document) {
+        throw new BadRequestException('O documento da entidade mudou. Reabra a emissão para conferir o tomador.', 409, 'invoice_document_changed')
+      }
+      requestPayload.receiver = { ...requestPayload.receiver, federalTaxNumber: document }
     }
-
     const remote = await this.spedy.createServiceInvoice(integration, requestPayload)
     const normalized = this.normalizeInvoice(remote)
 
     return SpedyServiceInvoice.saveWithHistory({
       companiesId,
-      finAccountId: payload.finAccountId || existing?.finAccountId || null,
+      finAccountId: finAccountId || null,
+      finEntityId: finEntityId || null,
       environment,
       spedyCompanyId: integration.spedyCompanyId,
       integrationId,
       amount: payload.amount,
       receiverName: payload.receiver?.name || null,
-      receiverFederalTaxNumber: payload.receiver?.federalTaxNumber || null,
+      receiverFederalTaxNumber: requestPayload.receiver?.federalTaxNumber || null,
       description: payload.description,
       effectiveDate: requestPayload.effectiveDate ? DateTime.fromISO(requestPayload.effectiveDate) : null,
       requestPayload,

@@ -85,6 +85,7 @@ Route.group(() => {
   Route.put('/spedy/companies/:id/settings', 'Spedy/CompaniesController.updateSettings')
   Route.get('/spedy/companies/:id/certificates', 'Spedy/CompaniesController.certificates')
   Route.post('/spedy/companies/:id/certificates', 'Spedy/CompaniesController.uploadCertificate')
+  Route.get('/spedy/service-invoices/receivers', 'Spedy/ServiceInvoicesController.receivers')
   Route.get('/spedy/service-invoices/defaults', 'Spedy/ServiceInvoicesController.defaults')
   Route.put('/spedy/service-invoices/defaults', 'Spedy/ServiceInvoicesController.saveDefaults')
   Route.get('/spedy/service-invoices', 'Spedy/ServiceInvoicesController.index')

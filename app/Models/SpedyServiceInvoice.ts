@@ -28,6 +28,9 @@ export default class SpedyServiceInvoice extends BaseModel {
   public finAccountId?: number | null
 
   @column()
+  public finEntityId?: number | null
+
+  @column()
   public environment: 'sandbox' | 'production'
 
   @column()

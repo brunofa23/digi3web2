@@ -13,6 +13,9 @@ public static table = 'fin_entities'  // Define a tabela correta
       'fin_class_id',
       'description',
       'cpf_cnpj',
+      'cpf',
+      'cnpj',
+      'invoice_document_type',
       'email',
       'responsible',
       'phone',
@@ -43,7 +46,13 @@ public static table = 'fin_entities'  // Define a tabela correta
   @column()
   public description: string
   @column()
-  public cpf_cnpj: string
+  public cpf_cnpj: string | null
+  @column()
+  public cpf: string | null
+  @column()
+  public cnpj: string | null
+  @column()
+  public invoice_document_type: 'cpf' | 'cnpj' | null
   @column()
   public email: string
   @column()
