@@ -12,7 +12,7 @@ export default class LgpdActivity extends BaseModel {
   @column() public data_subject_category: string
   @column() public retention_rule: string | null
   @column() public sharing_description: string | null
-  @column() public international_transfer: boolean
+  @column({ consume: value => Boolean(value) }) public international_transfer: boolean
   @column() public department_id: number | null
   @column() public responsible_id: number | null
   @column() public status: string
@@ -20,7 +20,7 @@ export default class LgpdActivity extends BaseModel {
   @column() public details: string | null
   @column() public reviewed_at: string | null
   @column() public reviewed_by: number | null
-  @column() public active: boolean
+  @column({ consume: value => Boolean(value) }) public active: boolean
   @column.dateTime({ autoCreate: true }) public createdAt: DateTime
   @column.dateTime({ autoCreate: true, autoUpdate: true }) public updatedAt: DateTime
 }
