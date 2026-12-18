@@ -1,7 +1,8 @@
 import type { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
 import Entity from 'App/Models/Entity'
 import FinEntityDocumentEmail from 'App/Models/FinEntityDocumentEmail'
-import { schema } from '@ioc:Adonis/Core/Validator'
+import Database from '@ioc:Adonis/Lucid/Database'
+import { rules, schema } from '@ioc:Adonis/Core/Validator'
 import BadRequestException from 'App/Exceptions/BadRequestException'
 import { currencyConverter } from "App/Services/util"
 import Mail from '@ioc:Adonis/Addons/Mail'
@@ -9,6 +10,29 @@ import Env from '@ioc:Adonis/Core/Env'
 import { DateTime } from 'luxon'
 export default class FinEntitiesController {
   private maxEmailAttachmentSize = 5 * 1024 * 1024
+
+  private documentSchema = {
+    cpf: schema.string.nullableAndOptional({}, [rules.regex(/^\d{11}$/)]),
+    cnpj: schema.string.nullableAndOptional({}, [rules.regex(/^\d{14}$/)]),
+    invoice_document_type: schema.enum.nullableAndOptional(['cpf', 'cnpj'] as const),
+  }
+
+  private setInvoiceDocument(entity: Entity, input: Record<string, any>) {
+    if (!['cpf', 'cnpj', 'invoice_document_type'].some(key => key in input)) return
+    let type = entity.invoice_document_type
+    if (!type && (entity.cpf || entity.cnpj)) {
+      if (entity.cpf && entity.cnpj) {
+        throw new BadRequestException('Selecione CPF ou CNPJ para a NFS-e.', 422, 'invoice_document_type')
+      }
+      type = entity.cpf ? 'cpf' : 'cnpj'
+    }
+    if (type && !entity[type]) {
+      throw new BadRequestException('Preencha o documento selecionado para a NFS-e.', 422, 'invoice_document_type')
+    }
+    // Um valor legado sem formato reconhecido fica disponível para revisão.
+    if (type || entity.$original.invoice_document_type) entity.cpf_cnpj = type ? entity[type] : null
+    entity.invoice_document_type = type
+  }
 
   private cleanUndefined(payload: Record<string, any>) {
     return Object.fromEntries(
@@ -25,11 +49,24 @@ export default class FinEntitiesController {
       }
     }
 
-    if (normalized.fin_class_id === '' || normalized.fin_class_id === undefined) {
+    // Clientes antigos ainda podem enviar apenas o documento combinado.
+    if (normalized.cpf_cnpj && !('cpf' in input || 'cnpj' in input || 'invoice_document_type' in input)) {
+      const digits = String(normalized.cpf_cnpj).replace(/[.\s/-]/g, '')
+      const type = /^\d{11}$/.test(digits) ? 'cpf' : /^\d{14}$/.test(digits) ? 'cnpj' : null
+      if (!type) throw new BadRequestException('Informe um CPF ou CNPJ válido.', 422, 'cpf_cnpj')
+      normalized[type] = digits
+      normalized.invoice_document_type = type
+    }
+    delete normalized.cpf_cnpj
+    for (const type of ['cpf', 'cnpj']) {
+      if (typeof normalized[type] === 'string') normalized[type] = normalized[type].replace(/[.\s/-]/g, '') || null
+    }
+
+    if (normalized.fin_class_id === '') {
       normalized.fin_class_id = null
     }
 
-    if (normalized.limit_amount === '' || normalized.limit_amount === undefined) {
+    if (normalized.limit_amount === '') {
       normalized.limit_amount = null
     } else if (typeof normalized.limit_amount === 'string') {
       normalized.limit_amount = Number(currencyConverter(normalized.limit_amount))
@@ -70,7 +107,7 @@ export default class FinEntitiesController {
       companies_id: schema.number.optional(),
       fin_class_id: schema.number.nullableAndOptional(),
       description: schema.string.nullableAndOptional(),
-      cpf_cnpj: schema.string.nullableAndOptional(),
+      ...this.documentSchema,
       email: schema.string.nullableAndOptional(),
       responsible: schema.string.nullableAndOptional(),
       phone: schema.string.nullableAndOptional(),
@@ -86,8 +123,10 @@ export default class FinEntitiesController {
       data: input//request.body()
     })
     const payload = this.cleanUndefined({ ...body, companies_id: authenticate.companies_id }) as any
+    const data = new Entity().merge(payload)
+    this.setInvoiceDocument(data, payload)
     try {
-      const data = await Entity.create(payload)
+      await data.save()
       await data.load('finclass')
       return response.status(201).send(data)
     } catch (error) {
@@ -103,7 +142,7 @@ export default class FinEntitiesController {
       companies_id: schema.number.optional(),
       fin_class_id: schema.number.nullableAndOptional(),
       description: schema.string.nullableAndOptional(),
-      cpf_cnpj: schema.string.nullableAndOptional(),
+      ...this.documentSchema,
       email: schema.string.nullableAndOptional(),
       responsible: schema.string.nullableAndOptional(),
       phone: schema.string.nullableAndOptional(),
@@ -122,11 +161,17 @@ export default class FinEntitiesController {
     const payload = this.cleanUndefined({ ...body, companies_id: authenticate.companies_id }) as any
 
     try {
-      const data = await Entity.findOrFail(params.id)
-      await data.merge(payload).save()
+      const data = await Database.transaction(async (trx) => {
+        const entity = await Entity.query({ client: trx }).where('id', params.id)
+          .where('companies_id', authenticate.companies_id).forUpdate().firstOrFail()
+        entity.merge(payload)
+        this.setInvoiceDocument(entity, payload)
+        return entity.save()
+      })
       await data.load('finclass')
       return response.status(201).send(data)
     } catch (error) {
+      if (error instanceof BadRequestException) throw error
       throw new BadRequestException('Erro ao atualizar entidade financeira', 400, error)
     }
 
