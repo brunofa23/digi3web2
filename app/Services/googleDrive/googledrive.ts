@@ -659,7 +659,7 @@ async function sendListAllFilesMetadata(cloud_number: number, folderId: any = ""
   return listAllFilesMetadata(auth, folderId, book)
 }
 
-async function sendUploadFiles(parent, folderPath, fileName, cloud_number: number, mimeType = undefined) {
+async function sendUploadFiles(parent, folderPath, fileName, cloud_number: number, mimeType: string | undefined = undefined) {
   await compressImageForDrive(path.join(folderPath, fileName))
   const auth = await authorize(cloud_number)
   const response = await uploadFiles(auth, parent, folderPath, fileName, mimeType)

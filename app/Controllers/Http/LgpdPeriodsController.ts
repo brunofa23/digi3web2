@@ -1,3 +1,4 @@
+import Inventory from 'App/Services/Lgpd/LgpdInventoryService'
 import type { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
 import { schema, rules } from '@ioc:Adonis/Core/Validator'
 import Database from '@ioc:Adonis/Lucid/Database'
@@ -144,7 +145,7 @@ export default class LgpdPeriodsController {
       })
       await LgpdPeriodService.fillParticipantDetails([locked], company.id, trx)
       // Uma seleção isolada não representa documentação substantiva do tratamento.
-      locked.status = locked.collection_notes?.trim() && locked.retention_type !== 'UNDEFINED' && (locked.physical_document || locked.digital_document || (locked.document_locations && JSON.parse(locked.document_locations).length)) ? 'COMPLETED' : 'PENDING'
+      locked.status = Inventory.entryComplete(locked) ? 'COMPLETED' : 'PENDING'
       await locked.save()
       if (body.meetings !== undefined) {
         await LgpdEntryMeeting.query({ client: trx }).where('entry_id', entry.id).delete()
@@ -164,7 +165,7 @@ export default class LgpdPeriodsController {
     const { user, company } = await this.context(auth)
     const { entry, period } = await this.entry(Number(params.id), company.id)
     if (period.status === 'CLOSED') throw new BadRequest('Competência fechada.', 409, 'lgpd_period_closed')
-    if (entry.status === 'PENDING') throw new BadRequest('Preencha o registro antes de revisar.', 422, 'lgpd_entry_pending')
+    if (entry.status === 'PENDING' || !Inventory.entryComplete(entry)) throw new BadRequest('Preencha o registro antes de revisar.', 422, 'lgpd_entry_pending')
     await LgpdPeriodService.fillParticipantDetails([entry], company.id)
     entry.merge({ status: 'REVIEWED', reviewed_by: user.id, reviewed_at: DateTime.now() })
     await entry.save()

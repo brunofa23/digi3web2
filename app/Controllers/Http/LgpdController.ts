@@ -14,6 +14,9 @@ import LgpdActivity from 'App/Models/LgpdActivity'
 import LgpdParticipantActivity from 'App/Models/LgpdParticipantActivity'
 import { verifyPermission } from 'App/Services/util'
 import AuditLogger from 'App/Services/Audit/AuditLogger'
+import LgpdInventoryController from './LgpdInventoryController'
+import Inventory from 'App/Services/Lgpd/LgpdInventoryService'
+import Database from '@ioc:Adonis/Lucid/Database'
 
 const categories = ['SERVICE', 'DOCUMENT_LOCATION', 'DATA_TYPE', 'SENSITIVE_DATA_TYPE', 'INCIDENT', 'ACTION_PLAN', 'NETWORK', 'STORAGE', 'SYSTEM', 'SECURITY', 'DATA_PROTECTION', 'INCIDENT_PREVENTION', 'LEGAL_SUPPLIER_MANAGEMENT', 'MONITORING', 'REPORT', 'PROCESSING_TYPE', 'RISK_SCALE']
 const legalBases = ['CONSENT', 'LEGAL_OBLIGATION', 'PUBLIC_POLICY', 'RESEARCH', 'CONTRACT', 'LEGAL_CLAIMS', 'LIFE_PROTECTION', 'HEALTH_PROTECTION', 'LEGITIMATE_INTEREST', 'CREDIT_PROTECTION']
@@ -32,6 +35,37 @@ export default class LgpdController {
     return { user, company }
   }
 
+  private async saveDpo(ctx: HttpContextContract) {
+    const { company, user } = await this.context(ctx.auth)
+    const data: any = await this.validate('dpos', ctx.request, Boolean(ctx.params.id))
+    await this.checkLinks('dpos', data, company.id)
+    const item = await Database.transaction(async trx => {
+      await Company.query({ client: trx }).where('id', company.id).forUpdate().firstOrFail()
+      const record = ctx.params.id ? await LgpdDpo.query({ client: trx }).where('id', ctx.params.id).where('company_id', company.id).forUpdate().firstOrFail() : new LgpdDpo()
+      record.useTransaction(trx)
+      const active = data.active === undefined ? (record.$isPersisted ? record.active : true) : data.active
+      if (active && (!record.$isPersisted || !record.active)) {
+        const other = await LgpdDpo.query({ client: trx }).where('company_id', company.id).where('active', true).whereNot('id', record.id || 0).first()
+        if (other) throw new BadRequest('Já existe encarregado ativo. Encerre a designação anterior antes de cadastrar outra.', 422, 'lgpd_dpo_active')
+      }
+      const start = data.start_date === undefined ? record.start_date : data.start_date
+      const end = data.end_date === undefined ? record.end_date : data.end_date
+      if (start && end && end < start) throw new BadRequest('O término não pode anteceder o início da designação.', 422, 'lgpd_dpo_dates')
+      record.merge({ ...data, company_id: company.id, active })
+      await record.save()
+      return record
+    })
+    await AuditLogger.record(ctx, { companiesId: company.id, userId: user.id, action: ctx.params.id ? 'update' : 'create', entityTable: 'lgpd_dpos', entityId: item.id, changedFields: Object.keys(data) })
+    return ctx.response.ok(item)
+  }
+
+  private thirdParty(value: any) {
+    return JSON.stringify(Inventory.details(value, [
+      { key: 'service', label: 'Serviço prestado' }, { key: 'access', label: 'Tipo de acesso' },
+      { key: 'responsibilities', label: 'Responsabilidades' }, { key: 'has_contract', label: 'Existe contrato', type: 'boolean' },
+    ]))
+  }
+
   private model(resource: string) {
     if (!Object.prototype.hasOwnProperty.call(models, resource)) throw new BadRequest('Cadastro LGPD inválido.', 404, 'lgpd_resource')
     return models[resource as Resource]
@@ -42,7 +76,7 @@ export default class LgpdController {
     const optionalText = (length = 255) => schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(length)])
     const id = () => schema.number.nullableAndOptional([rules.unsigned()])
     const fields: any = {
-      dpos: { name: text(120), email: schema.string({ trim: true }, [rules.email(), rules.maxLength(255)]), phone: optionalText(30), user_id: id(), start_date: schema.date(), end_date: schema.date.nullableAndOptional(), active: schema.boolean.optional() },
+      dpos: { name: text(120), email: schema.string({ trim: true }, [rules.email(), rules.maxLength(255)]), phone: optionalText(30), communication_channel: optionalText(255), user_id: id(), start_date: schema.date(), end_date: schema.date.nullableAndOptional(), active: schema.boolean.optional() },
       parameters: { category: schema.enum(categories), name: text(120), description: optionalText(), active: schema.boolean.optional() },
       participants: { user_id: id(), employee_id: id(), name: optionalText(120), type: schema.enum(['INTERNAL', 'THIRD_PARTY']), legal_role: schema.enum.nullableAndOptional(['CONTROLADOR', 'OPERADOR', 'CONTROLADOR_CONJUNTO', 'NAO_APLICAVEL', 'A_CLASSIFICAR']), job_role_id: id(), department_id: id(), active: schema.boolean.optional() },
       activities: { name: text(180), purpose: text(5000), legal_basis: schema.enum.nullableAndOptional(legalBases), sensitive_legal_basis: schema.enum.nullableAndOptional(sensitiveBases), data_subject_category: text(120), retention_rule: optionalText(5000), sharing_description: optionalText(5000), international_transfer: schema.boolean.optional(), active: schema.boolean.optional() },
@@ -98,18 +132,20 @@ export default class LgpdController {
   public async settings({ auth, response }: HttpContextContract) {
     const { company } = await this.context(auth)
     const settings = await LgpdSetting.query().where('company_id', company.id).first()
-    return response.ok({ enabled: company.module_lgpd, notes: settings?.notes || null })
+    return response.ok({ enabled: company.module_lgpd, notes: settings?.notes || null, profile: settings?.profile || 'COMPANY', eligibility_notes: settings?.eligibility_notes || null })
   }
 
   public async saveSettings(ctx: HttpContextContract) {
     const { auth, request, response } = ctx
     const { company, user } = await this.context(auth)
-    const { notes } = await request.validate({ schema: schema.create({ notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]) }) })
+    const { notes, profile, eligibility_notes } = await request.validate({ schema: schema.create({ notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]), profile: schema.enum.optional(['NOTARY', 'COMPANY']), eligibility_notes: schema.string.nullableAndOptional({ trim: true }, [rules.maxLength(5000)]) }) })
     const settings = await LgpdSetting.firstOrCreate({ company_id: company.id }, { company_id: company.id })
     settings.notes = notes || null
+    if (profile !== undefined) settings.profile = profile
+    if (eligibility_notes !== undefined) settings.eligibility_notes = eligibility_notes
     await settings.save()
-    await AuditLogger.record(ctx, { companiesId: company.id, userId: user.id, action: 'update', entityTable: 'lgpd_settings', entityId: settings.id, changedFields: ['notes'] })
-    return response.ok({ enabled: company.module_lgpd, notes: settings.notes })
+    await AuditLogger.record(ctx, { companiesId: company.id, userId: user.id, action: 'update', entityTable: 'lgpd_settings', entityId: settings.id, changedFields: ['notes', ...(profile !== undefined ? ['profile'] : []), ...(eligibility_notes !== undefined ? ['eligibility_notes'] : [])] })
+    return response.ok({ enabled: company.module_lgpd, notes: settings.notes, profile: settings.profile, eligibility_notes: settings.eligibility_notes })
   }
 
   public async users({ auth, response }: HttpContextContract) {
@@ -132,6 +168,8 @@ export default class LgpdController {
   }
 
   public async store(ctx: HttpContextContract) {
+    if (ctx.params.resource === 'activities') return new LgpdInventoryController().saveActivity(ctx)
+    if (ctx.params.resource === 'dpos') return this.saveDpo(ctx)
     const { auth, params, request, response } = ctx
     const { company, user } = await this.context(auth)
     const model = this.model(params.resource)
@@ -141,6 +179,7 @@ export default class LgpdController {
       if (data.type === 'INTERNAL' && Number(Boolean(data.user_id)) + Number(Boolean(data.employee_id)) !== 1) throw new BadRequest('Selecione um usuário ou funcionário interno.', 422, 'lgpd_internal_user')
       if (data.type === 'THIRD_PARTY' && (!data.name || data.user_id || data.employee_id)) throw new BadRequest('Informe o nome do terceiro sem vínculo interno.', 422, 'lgpd_third_party')
       if (data.user_id || data.employee_id) data.name = null
+      if (request.input('third_party_details') !== undefined) data.third_party_details = this.thirdParty(request.input('third_party_details'))
     }
     const item = await model.create({ ...data, company_id: company.id } as any)
     await AuditLogger.record(ctx, { companiesId: company.id, userId: user.id, action: 'create', entityTable: model.table, entityId: item.id, changedFields: Object.keys(data) })
@@ -148,6 +187,8 @@ export default class LgpdController {
   }
 
   public async update(ctx: HttpContextContract) {
+    if (ctx.params.resource === 'activities') return new LgpdInventoryController().saveActivity(ctx)
+    if (ctx.params.resource === 'dpos') return this.saveDpo(ctx)
     const { auth, params, request, response } = ctx
     const { company, user } = await this.context(auth)
     const model = this.model(params.resource)
@@ -164,6 +205,7 @@ export default class LgpdController {
       if (type === 'INTERNAL' && Number(Boolean(userId)) + Number(Boolean(employeeId)) !== 1) throw new BadRequest('Selecione um usuário ou funcionário interno.', 422, 'lgpd_internal_user')
       if (type === 'THIRD_PARTY' && (!name || userId || employeeId)) throw new BadRequest('Informe o nome do terceiro sem vínculo interno.', 422, 'lgpd_third_party')
       if (userId || employeeId) data.name = null
+      if (request.input('third_party_details') !== undefined) data.third_party_details = this.thirdParty(request.input('third_party_details'))
       data.fin_emp_id = null
     }
     item.merge(data)

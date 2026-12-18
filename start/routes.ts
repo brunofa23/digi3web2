@@ -51,6 +51,7 @@ Route.group(() => {
   Route.get('/lgpd/inventory/history/:entity/:id', 'LgpdInventoryController.history')
   Route.get('/lgpd/inventory/documents', 'LgpdInventoryController.documents')
   Route.post('/lgpd/inventory/documents', 'LgpdInventoryController.upload')
+  Route.post('/lgpd/inventory/documents/:id/links', 'LgpdInventoryController.linkDocument')
   Route.get('/lgpd/inventory/documents/:id/download', 'LgpdInventoryController.download')
   Route.get('/lgpd/inventory/overview', 'LgpdInventoryController.overview')
   Route.get('/lgpd/inventory/export', 'LgpdInventoryController.export')

@@ -3,6 +3,11 @@ import { activitySections, recordFields, legalBases, sensitiveBases } from './Lg
 
 const fail = (message: string) => { throw new BadRequest(message, 422, 'lgpd_inventory_validation') }
 export default class LgpdInventoryService {
+  public static entryComplete(entry: any) {
+    let locations: any[] = []
+    try { locations = JSON.parse(entry.document_locations || '[]') } catch { return false }
+    return Boolean(entry.collection_notes?.trim() && entry.retention_type && entry.retention_type !== 'UNDEFINED' && (entry.physical_document || entry.digital_document || locations.length))
+  }
   public static object(value: any) {
     if (value == null) return {}
     if (typeof value === 'string') { try { value = JSON.parse(value) } catch { fail('Informações complementares inválidas.') } }
@@ -69,7 +74,7 @@ export default class LgpdInventoryService {
     if (complete && details.sensitive_data.length && !sensitive) fail('Informe a base legal para dados sensíveis.')
     return {
       name: this.text(body.name, 'nome da atividade', true, 180)!, purpose: this.text(body.purpose, 'finalidade', complete) || '',
-      legal_basis: legal, sensitive_legal_basis: sensitive, data_subject_category: details.subjects.join(', ').slice(0, 120) || body.data_subject_category || '',
+      legal_basis: legal, sensitive_legal_basis: sensitive, data_subject_category: details.subjects.join(', ').slice(0, 120) || this.text(body.data_subject_category, 'categoria de titulares', false, 120) || '',
       retention_rule: this.text(body.retention_rule, 'regra de retenção'), sharing_description: this.text(body.sharing_description, 'descrição do compartilhamento'),
       international_transfer: body.international_transfer ?? false, active: body.active ?? true,
       department_id: this.id(body.department_id, 'setor', complete), responsible_id: this.id(body.responsible_id, 'responsável', complete),
@@ -95,6 +100,7 @@ export default class LgpdInventoryService {
         this.text(details.deadline_basis, 'fundamento da avaliação e do prazo', true)
       }
     }
+    if (kind === 'INCIDENT' && (details.notify_anpd === 'Necessária' || details.notify_subjects === 'Necessária') && (!details.notification_deadline || !details.deadline_basis)) fail('Informe o prazo de comunicação e seu fundamento.')
     return {
       kind, title: this.text(body.title, 'título', true, 180)!, status: body.status || 'OPEN',
       responsible_id: this.id(body.responsible_id, 'responsável', true), activity_id: this.id(body.activity_id, 'atividade'), origin_id: this.id(body.origin_id, 'origem'),

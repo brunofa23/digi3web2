@@ -8,6 +8,7 @@ export default class LgpdDpo extends BaseModel {
   @column() public user_id: number | null
   @column() public name: string | null
   @column() public email: string
+  @column() public communication_channel: string | null
   @column() public phone: string | null
   @column.date() public start_date: DateTime
   @column.date() public end_date: DateTime | null

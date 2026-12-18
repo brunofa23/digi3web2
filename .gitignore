@@ -12,3 +12,5 @@ _build/config/credentials/*.json
 docker_volumes
 tmp
 _build/
+
+/storage/lgpd/

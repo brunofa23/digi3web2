@@ -16,12 +16,14 @@ export default class extends BaseSchema {
       table.string('profile', 20).notNullable().defaultTo('COMPANY').after('notes')
       table.text('eligibility_notes').nullable().after('profile')
     })
+    this.schema.alterTable('lgpd_dpos', table => { table.string('communication_channel', 255).nullable().after('phone') })
     this.schema.alterTable('lgpd_participants', table => {
       table.text('third_party_details').nullable().after('active')
     })
     this.schema.createTable('lgpd_records', table => {
       table.increments('id')
       table.integer('company_id').unsigned().notNullable().references('id').inTable('companies')
+      table.integer('registered_by').unsigned().notNullable()
       table.string('kind', 20).notNullable()
       table.string('title', 180).notNullable()
       table.string('status', 30).notNullable().defaultTo('OPEN')
@@ -71,6 +73,7 @@ export default class extends BaseSchema {
     this.schema.dropTable('lgpd_documents')
     this.schema.dropTable('lgpd_changes')
     this.schema.dropTable('lgpd_records')
+    this.schema.alterTable('lgpd_dpos', table => table.dropColumn('communication_channel'))
     this.schema.alterTable('lgpd_participants', table => table.dropColumn('third_party_details'))
     this.schema.alterTable('lgpd_settings', table => { table.dropColumn('profile'); table.dropColumn('eligibility_notes') })
     this.schema.alterTable('lgpd_activities', table => {
