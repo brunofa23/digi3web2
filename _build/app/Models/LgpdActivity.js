@@ -56,6 +56,34 @@ __decorate([
 ], LgpdActivity.prototype, "international_transfer", void 0);
 __decorate([
     (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdActivity.prototype, "department_id", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdActivity.prototype, "responsible_id", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", String)
+], LgpdActivity.prototype, "status", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdActivity.prototype, "category", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdActivity.prototype, "details", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdActivity.prototype, "reviewed_at", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdActivity.prototype, "reviewed_by", void 0);
+__decorate([
+    (0, Orm_1.column)(),
     __metadata("design:type", Boolean)
 ], LgpdActivity.prototype, "active", void 0);
 __decorate([

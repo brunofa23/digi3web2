@@ -36,6 +36,20 @@ Route_1.default.group(() => {
     Route_1.default.post('/lgpd/entries/:id/review', 'LgpdPeriodsController.reviewEntry');
     Route_1.default.post('/lgpd/entries/:id/events', 'LgpdPeriodsController.addEvent');
     Route_1.default.delete('/lgpd/entries/:id/events/:eventId', 'LgpdPeriodsController.deleteEvent');
+    Route_1.default.get('/lgpd/inventory/bootstrap', 'LgpdInventoryController.bootstrap');
+    Route_1.default.get('/lgpd/inventory/activities', 'LgpdInventoryController.index');
+    Route_1.default.post('/lgpd/inventory/activities', 'LgpdInventoryController.saveActivity');
+    Route_1.default.patch('/lgpd/inventory/activities/:id', 'LgpdInventoryController.saveActivity');
+    Route_1.default.get('/lgpd/inventory/records', 'LgpdInventoryController.records');
+    Route_1.default.post('/lgpd/inventory/records', 'LgpdInventoryController.saveRecord');
+    Route_1.default.patch('/lgpd/inventory/records/:id', 'LgpdInventoryController.saveRecord');
+    Route_1.default.get('/lgpd/inventory/history/:entity/:id', 'LgpdInventoryController.history');
+    Route_1.default.get('/lgpd/inventory/documents', 'LgpdInventoryController.documents');
+    Route_1.default.post('/lgpd/inventory/documents', 'LgpdInventoryController.upload');
+    Route_1.default.post('/lgpd/inventory/documents/:id/links', 'LgpdInventoryController.linkDocument');
+    Route_1.default.get('/lgpd/inventory/documents/:id/download', 'LgpdInventoryController.download');
+    Route_1.default.get('/lgpd/inventory/overview', 'LgpdInventoryController.overview');
+    Route_1.default.get('/lgpd/inventory/export', 'LgpdInventoryController.export');
     Route_1.default.get('/lgpd/:resource', 'LgpdController.index');
     Route_1.default.post('/lgpd/:resource', 'LgpdController.store');
     Route_1.default.patch('/lgpd/:resource/:id', 'LgpdController.update');
@@ -75,6 +89,7 @@ Route_1.default.group(() => {
     Route_1.default.put('/spedy/companies/:id/settings', 'Spedy/CompaniesController.updateSettings');
     Route_1.default.get('/spedy/companies/:id/certificates', 'Spedy/CompaniesController.certificates');
     Route_1.default.post('/spedy/companies/:id/certificates', 'Spedy/CompaniesController.uploadCertificate');
+    Route_1.default.get('/spedy/service-invoices/receivers', 'Spedy/ServiceInvoicesController.receivers');
     Route_1.default.get('/spedy/service-invoices/defaults', 'Spedy/ServiceInvoicesController.defaults');
     Route_1.default.put('/spedy/service-invoices/defaults', 'Spedy/ServiceInvoicesController.saveDefaults');
     Route_1.default.get('/spedy/service-invoices', 'Spedy/ServiceInvoicesController.index');

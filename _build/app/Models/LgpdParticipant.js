@@ -62,6 +62,10 @@ __decorate([
 ], LgpdParticipant.prototype, "department_id", void 0);
 __decorate([
     (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdParticipant.prototype, "third_party_details", void 0);
+__decorate([
+    (0, Orm_1.column)(),
     __metadata("design:type", Boolean)
 ], LgpdParticipant.prototype, "active", void 0);
 __decorate([

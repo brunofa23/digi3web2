@@ -104,6 +104,14 @@ __decorate([
 __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Object)
+], LgpdEntry.prototype, "collection_frequency", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdEntry.prototype, "document_locations", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
 ], LgpdEntry.prototype, "collection_notes", void 0);
 __decorate([
     (0, Orm_1.column)(),

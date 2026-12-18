@@ -24,6 +24,14 @@ __decorate([
 ], LgpdSetting.prototype, "company_id", void 0);
 __decorate([
     (0, Orm_1.column)(),
+    __metadata("design:type", String)
+], LgpdSetting.prototype, "profile", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], LgpdSetting.prototype, "eligibility_notes", void 0);
+__decorate([
+    (0, Orm_1.column)(),
     __metadata("design:type", Object)
 ], LgpdSetting.prototype, "notes", void 0);
 __decorate([

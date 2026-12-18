@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const LgpdInventoryService_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Services/Lgpd/LgpdInventoryService"));
 const Validator_1 = global[Symbol.for('ioc.use')]("Adonis/Core/Validator");
 const Database_1 = __importDefault(global[Symbol.for('ioc.use')]("Adonis/Lucid/Database"));
 const BadRequestException_1 = __importDefault(global[Symbol.for('ioc.use')]("App/Exceptions/BadRequestException"));
@@ -85,6 +86,8 @@ class LgpdPeriodsController {
         const { auth, params, request, response } = ctx;
         const { user, company } = await this.context(auth);
         const body = await request.validate({ schema: Validator_1.schema.create({
+                collection_frequency: Validator_1.schema.enum.nullableAndOptional(['A-DIÁRIA', 'B-SEMANAL', 'C-MENSAL', 'D-ANUAL', 'E-SOB']),
+                document_locations: Validator_1.schema.array.optional([Validator_1.rules.maxLength(6)]).members(Validator_1.schema.enum(['ARQUIVO', 'DIGITAL', 'EXTERNO', 'FÍSICO', 'NUVEM', 'SERVIDOR'])),
                 physical_document: Validator_1.schema.boolean.optional(),
                 digital_document: Validator_1.schema.boolean.optional(),
                 retention_type: Validator_1.schema.enum.optional(['PERMANENT', 'TEMPORARY', 'UNDEFINED']),
@@ -123,8 +126,10 @@ class LgpdPeriodsController {
         await Database_1.default.transaction(async (trx) => {
             const locked = await LgpdEntry_1.default.query({ client: trx }).where('id', entry.id).forUpdate().firstOrFail();
             locked.merge({
-                ...(body.physical_document !== undefined ? { physical_document: body.physical_document } : {}),
-                ...(body.digital_document !== undefined ? { digital_document: body.digital_document } : {}),
+                ...(body.collection_frequency !== undefined ? { collection_frequency: body.collection_frequency } : {}),
+                ...(body.document_locations !== undefined ? { document_locations: JSON.stringify([...new Set(body.document_locations)]), physical_document: body.document_locations.includes('FÍSICO'), digital_document: body.document_locations.includes('DIGITAL') } : {}),
+                ...(body.document_locations === undefined && body.physical_document !== undefined ? { physical_document: body.physical_document } : {}),
+                ...(body.document_locations === undefined && body.digital_document !== undefined ? { digital_document: body.digital_document } : {}),
                 ...(body.retention_type !== undefined ? { retention_type: body.retention_type } : {}),
                 ...(body.sensitive_data_status !== undefined ? { sensitive_data_status: body.sensitive_data_status } : {}),
                 ...(body.meeting_course !== undefined ? { meeting_course: body.meeting_course } : {}),
@@ -137,9 +142,10 @@ class LgpdPeriodsController {
                 ...(body.security_notes !== undefined ? { security_notes: body.security_notes } : {}),
                 ...(body.collection_notes !== undefined ? { collection_notes: body.collection_notes } : {}),
                 ...(body.notes !== undefined ? { notes: body.notes } : {}),
-                status: 'COMPLETED', reviewed_by: null, reviewed_at: null,
+                reviewed_by: null, reviewed_at: null,
             });
             await LgpdPeriodService_1.default.fillParticipantDetails([locked], company.id, trx);
+            locked.status = LgpdInventoryService_1.default.entryComplete(locked) ? 'COMPLETED' : 'PENDING';
             await locked.save();
             if (body.meetings !== undefined) {
                 await LgpdEntryMeeting_1.default.query({ client: trx }).where('entry_id', entry.id).delete();
@@ -161,7 +167,7 @@ class LgpdPeriodsController {
         const { entry, period } = await this.entry(Number(params.id), company.id);
         if (period.status === 'CLOSED')
             throw new BadRequestException_1.default('Competência fechada.', 409, 'lgpd_period_closed');
-        if (entry.status === 'PENDING')
+        if (entry.status === 'PENDING' || !LgpdInventoryService_1.default.entryComplete(entry))
             throw new BadRequestException_1.default('Preencha o registro antes de revisar.', 422, 'lgpd_entry_pending');
         await LgpdPeriodService_1.default.fillParticipantDetails([entry], company.id);
         entry.merge({ status: 'REVIEWED', reviewed_by: user.id, reviewed_at: luxon_1.DateTime.now() });

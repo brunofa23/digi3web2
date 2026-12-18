@@ -85,6 +85,10 @@ __decorate([
 ], SpedyServiceInvoice.prototype, "finAccountId", void 0);
 __decorate([
     (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], SpedyServiceInvoice.prototype, "finEntityId", void 0);
+__decorate([
+    (0, Orm_1.column)(),
     __metadata("design:type", String)
 ], SpedyServiceInvoice.prototype, "environment", void 0);
 __decorate([

@@ -37,6 +37,10 @@ __decorate([
 __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", Object)
+], LgpdDpo.prototype, "communication_channel", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
 ], LgpdDpo.prototype, "phone", void 0);
 __decorate([
     Orm_1.column.date(),

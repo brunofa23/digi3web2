@@ -24,6 +24,9 @@ class Entity extends Orm_1.BaseModel {
             'fin_class_id',
             'description',
             'cpf_cnpj',
+            'cpf',
+            'cnpj',
+            'invoice_document_type',
             'email',
             'responsible',
             'phone',
@@ -66,8 +69,20 @@ __decorate([
 ], Entity.prototype, "description", void 0);
 __decorate([
     (0, Orm_1.column)(),
-    __metadata("design:type", String)
+    __metadata("design:type", Object)
 ], Entity.prototype, "cpf_cnpj", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], Entity.prototype, "cpf", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], Entity.prototype, "cnpj", void 0);
+__decorate([
+    (0, Orm_1.column)(),
+    __metadata("design:type", Object)
+], Entity.prototype, "invoice_document_type", void 0);
 __decorate([
     (0, Orm_1.column)(),
     __metadata("design:type", String)
