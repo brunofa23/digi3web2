@@ -51,7 +51,7 @@ __decorate([
     __metadata("design:type", Object)
 ], LgpdActivity.prototype, "sharing_description", void 0);
 __decorate([
-    (0, Orm_1.column)(),
+    (0, Orm_1.column)({ consume: value => Boolean(value) }),
     __metadata("design:type", Boolean)
 ], LgpdActivity.prototype, "international_transfer", void 0);
 __decorate([
@@ -83,7 +83,7 @@ __decorate([
     __metadata("design:type", Object)
 ], LgpdActivity.prototype, "reviewed_by", void 0);
 __decorate([
-    (0, Orm_1.column)(),
+    (0, Orm_1.column)({ consume: value => Boolean(value) }),
     __metadata("design:type", Boolean)
 ], LgpdActivity.prototype, "active", void 0);
 __decorate([
